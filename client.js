@@ -1222,9 +1222,11 @@ window.__ModuleLoader__.load({
           currentProvider: modelState?.current?.provider ?? null,
         })
         const next = { data, stale, visible: nextVisible, status }
+        const wasVisible = snapshot.visible
         if (next.data === snapshot.data && next.stale === snapshot.stale && next.visible === snapshot.visible && next.status === snapshot.status) return
         snapshot = next
         for (const listener of listeners) listener()
+        if (nextVisible && !wasVisible && data !== null) void loadUsage()
       }
       const loadUsage = async () => {
         if (usagePolling || !snapshot.visible) return
@@ -1321,11 +1323,12 @@ window.__ModuleLoader__.load({
       if (subscription !== null) {
         const monthly = subscription.monthly
         const session = subscription.session
+        const usageUnavailable = subscription.usageAvailable === false
         const monthlyText = monthly === null
           ? t('pillPlanUnavailable')
           : t('pillPlanMonthly', { tier: subscription.tierLabel, percent: formatPercent(monthly.usedPercent) })
         const sessionText = session === null
-          ? (subscription.usageAvailable === false ? t('pillPlanUnavailable') : t('pillPlanNoSession'))
+          ? (usageUnavailable ? null : t('pillPlanNoSession'))
           : t('pillPlanSession', { percent: formatPercent(session.usedPercent) })
         let title
         if (monthly === null) {
@@ -1355,8 +1358,8 @@ window.__ModuleLoader__.load({
         },
         h(FlameIcon, { size: 14 }),
         h('span', { className: 'fw-pill-text' }, monthlyText),
-        h('span', { className: 'fw-pill-sep', 'aria-hidden': true }, '·'),
-        h('span', { className: 'fw-pill-text' }, sessionText),
+        sessionText === null ? null : h('span', { className: 'fw-pill-sep', 'aria-hidden': true }, '·'),
+        sessionText === null ? null : h('span', { className: 'fw-pill-text' }, sessionText),
         stale ? h('span', { className: 'fw-pill-text' }, `· ${t('pillStale')}`) : null)
       }
       const spend = data.spend ?? null
