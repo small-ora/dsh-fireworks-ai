@@ -58,3 +58,6 @@
 | --- | --- | --- | --- |
 | 2026-12-27 17:05 | 1 | 开始 |  |
 | 2026-12-27 17:20 | 1-6 | API/用量/模型/Host/Client/包检查完成；`npm run verify` 86 checks + 51 tests 通过（Node 25 开发机） | 目标改为 DSH 0.3.0-rc.5：使用 `llm-pi-ai/provider` row；新增升级步骤 6b/6c |
+| 2026-12-27 17:45 | 6b | Node 24.24.0 安装；DSH 0.3.0-rc.5 全局安装（Node 24）；隔离 test-home 预检 boot/health/login 通过；旧 profile 启动警告与旧版一致（opencode-go/notify-sounds 缺失） | 新版本要求 Node 24；旧版保留可回滚 |
+| 2026-12-27 17:50 | 7 | 在 0.3.0-rc.5 test-home 安装插件（GitHub 安装验证）；真实 API 连接/限额/用量加载；真实请求 `FIREWORKS_OK`；当前对话切换 `deepseek-v4p1-flash` 后真实请求 `SWITCHED_OK`；中文/暗色/移动端截图；无效 key 保留旧凭据 | 发现并修复 `remote.session` 注入、连接 busy、pill 可见性测试；`npm run verify` 86 checks + 60 tests 通过（Node 24） |
+| 2026-12-27 17:55 | 8 | 独立审查 P0=0/P1(代码)=0；P2 已修复并复核（account 选择、connect 警告、README 清理说明、pill 可见性测试、descriptor parity、包测试）；main=26624d3，CI 绿 | 仅剩 P1 运行态：等待独立 transient systemd 定时任务执行 live 切换；切换后由脚本自动健康检查 + plugin status 验证并写日志 |
