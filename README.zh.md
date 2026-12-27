@@ -58,7 +58,7 @@ dsh plugin --profile web add link:/path/to/dsh-fireworks-ai
 5. 在 **模型** 卡片只打开你想用的模型。点击 **使用** 会保存默认模型；如果当前打开了对话，也会切换当前对话。**仅保留默认** 在当前默认模型属于 Fireworks 时可一键禁用其余模型；**全部启用** 恢复完整目录。
 6. 在输入框右侧查看 Fireworks 用量条。
 
-**连接** 不会覆盖其他 provider 的现有默认模型。若当前默认不是 Fireworks，页面会提示；选择模型后才会把 Fireworks 设为默认。已有路由（例如当前 profile 的 `fireworks-my`）保持不变。
+**连接** 不会覆盖其他 provider 的现有默认模型。若当前默认不是 Fireworks，页面会提示；选择模型后才会把 Fireworks 设为默认。已有路由（例如当前 profile 的 `fireworks-my`）保持不变。模型启用开关作用于插件的 `fireworks` 路由；如果当前默认仍是 `fireworks-my`，先在模型列表点一次 **使用**，把默认/当前对话切到插件路由。
 
 ## 读写范围
 

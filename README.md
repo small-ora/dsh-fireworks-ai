@@ -58,7 +58,7 @@ Restart `dsh web` after a command-line install. A local directory can also be in
 5. In the **Models** card, switch on only the models you want. **Use** saves a model as the default and switches the current chat when one is open. **Keep only default** disables the rest in one click when a Fireworks model is the current default; **Enable all** restores the full catalog.
 6. Watch the Fireworks pill beside the composer for a compact subscription reading.
 
-The plugin does not overwrite an existing default model from another provider during **Connect**. If your current default is not Fireworks, the page says so; pick a model to make Fireworks the default. The existing route (`fireworks-my` in a typical profile) is left untouched.
+The plugin does not overwrite an existing default model from another provider during **Connect**. If your current default is not Fireworks, the page says so; pick a model to make Fireworks the default. The existing route (`fireworks-my` in a typical profile) is left untouched. Model enable switches apply to the plugin's `fireworks` route; if your default is `fireworks-my`, click **Use** on a Fireworks model first to move the default/current chat to the plugin route.
 
 ## What it reads and writes
 
