@@ -16,6 +16,7 @@ test('the exact pill visibility function used by the browser implements auto, al
   assert.equal(typeof context.usagePillVisible, 'function')
   const visible = context.usagePillVisible
   assert.equal(visible({ connected: true, providerId: 'fireworks', currentProvider: 'fireworks' }), true)
+  assert.equal(visible({ connected: true, providerId: 'fireworks', currentProvider: 'fireworks-my' }), true)
   assert.equal(visible({ connected: true, providerId: 'fireworks', currentProvider: 'other' }), false)
   assert.equal(visible({ mode: 'always', connected: true, providerId: 'fireworks', currentProvider: 'other' }), true)
   assert.equal(visible({ mode: 'off', connected: true, providerId: 'fireworks', currentProvider: 'fireworks' }), false)

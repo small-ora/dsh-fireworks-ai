@@ -8,13 +8,16 @@
 
 ![Fireworks 模型启用开关](docs/assets/fireworks-models.png)
 
+![对话框下方的 Fireworks 限额条](docs/assets/fireworks-composer-strip.png)
+
 ## 功能
 
 - **快速接入**：粘贴一次 Fireworks API Key；Host 用 `/v1/accounts` 与 `/v1/models` 校验，通过 DSH 凭据服务保存，并自动发现账号。
 - **Nexus 订阅用量**：Fireworks Nexus Pro/Max/Ultra/Team 账号会优先显示月度包含用量百分比与重置时间、5 小时会话百分比与重置时间、订阅状态与超额状态；平台按量付费的花费、RPM、token 降级到可折叠的次要区域。
 - **按量付费回退**：没有生效 Nexus 订阅的账号仍显示 `monthly-spend-usd` 限额、Serverless RPM、token 与全部配额表。账单/token 报告是尽力而为，失败时显示警告而不隐藏可用数据。
 - **模型选择与启用**：拉取 Fireworks 对话模型，把 `fireworks` 路由写入 `@deepseek-ai/dsh-llm-pi-ai/provider` 行；设置页可搜索、设为默认并切换当前对话。每个模型都有启用开关；禁用的模型会从路由中移除，并从 DSH 模型选择器消失。`全部启用` 与 `仅保留默认` 可快速设置小范围模型白名单。
-- **输入框用量条**：当前模型属于 Fireworks 时显示紧凑读数：订阅账号显示月度/5 小时百分比，按量付费账号显示花费与 token。`usageDisplay` 支持 `auto`、`always`、`off`；页面隐藏时暂停轮询。
+- **对话框下方限额条**：在输入框下方显示紧凑限额条，Nexus 订阅模式展示月度包含用量条与 5 小时会话条（百分比 + 重置时间）；按量付费账号展示本月花费与 Serverless RPM。当前模型为 `fireworks` 或 `fireworks-*` 路由（例如 `fireworks-my`）时 `auto` 显示，约 60 秒刷新。
+- **输入框用量条**：输入框右侧的紧凑读数：订阅账号显示月度/5 小时百分比，按量付费账号显示花费与 token。`usageDisplay` 支持 `auto`、`always`、`off`；页面隐藏时暂停轮询。
 - **中英双语界面**：跟随 DSH 界面语言。
 
 ## 环境要求
@@ -56,7 +59,7 @@ dsh plugin --profile web add link:/path/to/dsh-fireworks-ai
 3. 粘贴 Key 并点击 **连接**。Host 会校验 Key、保存为插件配置的凭据引用（默认 `FIREWORKS_API_KEY`），并发现账号。
 4. 在 **Nexus 订阅用量** 卡片查看月度与 5 小时包含用量百分比；按量付费数据在 **按量付费用量** 折叠区域。
 5. 在 **模型** 卡片只打开你想用的模型。点击 **使用** 会保存默认模型；如果当前打开了对话，也会切换当前对话。**仅保留默认** 在当前默认模型属于 Fireworks 时可一键禁用其余模型；**全部启用** 恢复完整目录。
-6. 在输入框右侧查看 Fireworks 用量条。
+6. 在输入框下方查看 **Fireworks 限额条**（月度/5 小时），输入框右侧还有紧凑用量读数。
 
 **连接** 不会覆盖其他 provider 的现有默认模型。若当前默认不是 Fireworks，页面会提示；选择模型后才会把 Fireworks 设为默认。已有路由（例如当前 profile 的 `fireworks-my`）保持不变。模型启用开关作用于插件的 `fireworks` 路由；如果当前默认仍是 `fireworks-my`，先在模型列表点一次 **使用**，把默认/当前对话切到插件路由。
 

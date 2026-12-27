@@ -44,4 +44,5 @@ test('Client descriptors are mounted and every codec is strict', () => {
   assert.match(client, /name: 'settings\.section'/)
   assert.match(client, /id: 'fireworks'/)
   assert.match(client, /conversation\.input\.right/)
+  assert.match(client, /conversation\.composer\.dock/)
 })

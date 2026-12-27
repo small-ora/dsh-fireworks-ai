@@ -11,10 +11,15 @@
  * Top-level so a small Node test can evaluate this exact function; the browser
  * uses it directly.
  */
+function isFireworksProvider(currentProvider, providerId) {
+  if (typeof currentProvider !== 'string' || currentProvider.length === 0) return false
+  return currentProvider === providerId || currentProvider.startsWith(`${providerId}-`)
+}
+
 function usagePillVisible({ mode = 'auto', connected, providerId, currentProvider }) {
   if (connected !== true || mode === 'off') return false
   if (mode === 'always') return true
-  return currentProvider === providerId
+  return isFireworksProvider(currentProvider, providerId)
 }
 
 window.__ModuleLoader__.load({
@@ -182,6 +187,14 @@ window.__ModuleLoader__.load({
       retry: 'Retry',
       sessionHint: 'Choosing a model also switches the current chat when one is open.',
       noRouteHint: 'Model selection needs an editable @deepseek-ai/dsh-llm-pi-ai entry in this profile.',
+      stripLabel: 'Fireworks limits',
+      stripPayg: 'Pay-as-you-go',
+      stripMonthly: 'Monthly',
+      stripSession: '5-hour session',
+      stripResets: 'Resets {time}',
+      stripSpend: 'Monthly spend',
+      stripLimit: 'Limit {limit}',
+      stripRpm: 'Serverless RPM',
       pillLabel: 'Fireworks usage',
       pillPlanLabel: 'Nexus subscription usage',
       pillPlanMonthly: '{tier} {percent}',
@@ -340,6 +353,14 @@ window.__ModuleLoader__.load({
       retry: '重试',
       sessionHint: '选择模型时，如果当前打开了对话，也会切换当前对话。',
       noRouteHint: '选择模型需要当前 profile 中存在可编辑的 @deepseek-ai/dsh-llm-pi-ai 条目。',
+      stripLabel: 'Fireworks 限额',
+      stripPayg: '按量付费',
+      stripMonthly: '月度',
+      stripSession: '5 小时会话',
+      stripResets: '{time} 重置',
+      stripSpend: '本月花费',
+      stripLimit: '限额 {limit}',
+      stripRpm: 'Serverless RPM',
       pillLabel: 'Fireworks 用量',
       pillPlanLabel: 'Nexus 订阅用量',
       pillPlanMonthly: '{tier} {percent}',
@@ -452,6 +473,17 @@ window.__ModuleLoader__.load({
 .fw-model-action{flex:none}
 .fw-empty{display:flex;flex-direction:column;gap:6px;padding:6px 0}
 .fw-loading{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
+.fw-strip{box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;margin:4px auto 0;padding:6px 10px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}
+.fw-strip.is-stale{color:var(--dsw-alias-state-warn-label)}
+.fw-strip-title{display:inline-flex;align-items:center;gap:5px;flex:none;font-weight:500;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.fw-strip.is-stale .fw-strip-title{color:var(--dsw-alias-state-warn-label)}
+.fw-strip-metrics{display:flex;align-items:center;gap:14px;flex:1;min-width:0;flex-wrap:wrap}
+.fw-strip-metric{display:flex;flex-direction:column;gap:3px;min-width:120px;flex:1}
+.fw-strip-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.fw-strip-label{color:var(--dsw-alias-label-tertiary);white-space:nowrap}
+.fw-strip-value{color:var(--dsw-alias-label-primary);font-weight:500}
+.fw-strip-sub{font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fw-strip .fw-meter{height:4px;margin-top:0}
 .fw-pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fw-pill svg{width:14px;height:14px;flex:none}
 .fw-pill.is-stale{color:var(--dsw-alias-state-warn-label)}
@@ -466,6 +498,9 @@ window.__ModuleLoader__.load({
   .fw-model-row{align-items:flex-start;flex-wrap:wrap}
   .fw-model-action{width:100%;display:flex;justify-content:flex-end}
   .fw-search{max-width:none}
+  .fw-strip{align-items:flex-start}
+  .fw-strip-title{width:100%}
+  .fw-strip-metric{min-width:calc(50% - 8px)}
 }
 @media (prefers-reduced-motion:reduce){.fw-meter>span,.fw-switch,.fw-switch::after{transition:none}}
 `
@@ -1140,16 +1175,26 @@ window.__ModuleLoader__.load({
         modelsCard)
     }
 
-    function UsagePill(props) {
-      const { directory, api, t, getLocale } = props
-      const locale = getLocale()
+    function formatResetTime(iso, locale) {
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return '—'
+      const now = new Date()
+      const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+      try {
+        return date.toLocaleString(safeLocale(locale), sameDay
+          ? { hour: '2-digit', minute: '2-digit' }
+          : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      } catch {
+        return date.toISOString()
+      }
+    }
+
+    function useUsageSnapshot(api, directory) {
       const [status, setStatus] = useState(null)
       const [data, setData] = useState(null)
-      const [error, setError] = useState(null)
       const [stale, setStale] = useState(false)
       const dataRef = useRef(null)
       const aliveRef = useRef(true)
-
       const subscribe = useCallback((listener) => directory === null ? () => {} : directory.subscribe(listener), [directory])
       const getSnapshot = useCallback(() => directory === null ? null : directory.getSnapshot(), [directory])
       const modelState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -1171,7 +1216,7 @@ window.__ModuleLoader__.load({
 
       const mode = status?.usageDisplay ?? 'auto'
       const providerId = status?.providerId ?? 'fireworks'
-      const currentProvider = modelState?.current?.provider ?? null
+      const currentProvider = modelState?.current?.provider ?? status?.defaultModel?.provider ?? null
       const visible = usagePillVisible({ mode, connected: status?.connected === true, providerId, currentProvider })
 
       const loadUsage = useCallback(async () => {
@@ -1180,11 +1225,9 @@ window.__ModuleLoader__.load({
           if (!aliveRef.current) return
           dataRef.current = next
           setData(next)
-          setError(null)
           setStale(false)
-        } catch (failure) {
+        } catch {
           if (!aliveRef.current) return
-          setError(errorText(failure))
           if (dataRef.current !== null) setStale(true)
         }
       }, [api])
@@ -1223,6 +1266,13 @@ window.__ModuleLoader__.load({
         }
       }, [visible, loadUsage])
 
+      return { data, stale, visible }
+    }
+
+    function UsagePill(props) {
+      const { directory, api, t, getLocale } = props
+      const locale = getLocale()
+      const { data, stale, visible } = useUsageSnapshot(api, directory)
       if (!visible || data === null) return null
       const subscription = data.subscription ?? null
       if (subscription !== null) {
@@ -1285,6 +1335,64 @@ window.__ModuleLoader__.load({
       h('span', { className: 'fw-pill-sep', 'aria-hidden': true }, '·'),
       h('span', { className: 'fw-pill-text' }, tokenText),
       stale ? h('span', { className: 'fw-pill-text' }, `· ${t('pillStale')}`) : null)
+    }
+
+    function UsageStrip(props) {
+      const { directory, api, t, getLocale } = props
+      const locale = getLocale()
+      const { data, stale, visible } = useUsageSnapshot(api, directory)
+      if (!visible || data === null) return null
+      const subscription = data.subscription ?? null
+      const metrics = []
+      let label
+      if (subscription !== null) {
+        label = `Nexus ${subscription.tierLabel}`
+        const monthly = subscription.monthly
+        const session = subscription.session
+        metrics.push({
+          key: 'monthly', label: t('stripMonthly'),
+          value: monthly === null ? '—' : formatPercent(monthly.usedPercent),
+          sub: monthly === null ? t('planUsageUnavailable') : t('stripResets', { time: formatResetTime(monthly.endTime, locale) }),
+          percent: monthly === null ? null : monthly.usedPercent,
+        })
+        metrics.push({
+          key: 'session', label: t('stripSession'),
+          value: session === null ? '—' : formatPercent(session.usedPercent),
+          sub: session === null ? t('planNoSession') : t('stripResets', { time: formatResetTime(session.endTime, locale) }),
+          percent: session === null ? null : session.usedPercent,
+        })
+      } else {
+        label = t('stripPayg')
+        const spend = data.spend ?? null
+        const rpm = data.rpm ?? null
+        const currency = spend?.currency ?? 'USD'
+        metrics.push({
+          key: 'spend', label: t('stripSpend'),
+          value: spend === null ? '—' : formatMoney(spend.used ?? 0, currency, locale, true),
+          sub: spend?.limit === null || spend?.limit === undefined
+            ? t('spendNoLimit')
+            : t('stripLimit', { limit: formatMoney(spend.limit, currency, locale, true) }),
+          percent: spend?.percent ?? null,
+        })
+        metrics.push({
+          key: 'rpm', label: t('stripRpm'),
+          value: formatInt(rpm?.used ?? 0, locale),
+          sub: rpm?.limit === null || rpm?.limit === undefined ? t('rpmNoLimit') : t('rpmOfLimit', { limit: formatInt(rpm.limit, locale) }),
+          percent: rpm?.percent ?? null,
+        })
+      }
+      const title = `${label} · ${metrics.map((metric) => `${metric.label} ${metric.value}`).join(' · ')}${stale ? ` · ${t('pillStale')}` : ''}`
+      return h('div', {
+        className: `fw-strip${stale ? ' is-stale' : ''}`, role: 'group', 'aria-label': t('stripLabel'), title,
+      },
+      h('div', { className: 'fw-strip-title' }, h(FlameIcon, { size: 13 }), h('span', null, label)),
+      h('div', { className: 'fw-strip-metrics' },
+        metrics.map((metric) => h('div', { key: metric.key, className: 'fw-strip-metric' },
+          h('div', { className: 'fw-strip-line' },
+            h('span', { className: 'fw-strip-label' }, metric.label),
+            h('span', { className: 'fw-strip-value' }, metric.value)),
+          metric.percent === null || metric.percent === undefined ? null : meterBar(metric.percent, metric.label),
+          h('div', { className: 'fw-strip-sub' }, metric.sub)))))
     }
 
     return {
@@ -1369,14 +1477,19 @@ window.__ModuleLoader__.load({
         }, (props) => h(FlameIcon, { size: props.size ?? 18, active: props.active !== false })))
 
         ctx.inject(['modelDirectories'], (scope) => {
+          const injectUsage = (sessionId) => {
+            let directory = null
+            try { directory = scope.modelDirectories.directoryFor(sessionId).store } catch { directory = null }
+            return { directory, api, t, getLocale }
+          }
           scope.slots.inject('conversation.input.right', () => scope.slots.register({
             name: 'conversation.input.right', id: 'fireworks-usage', order: 1000,
-            inject: (sessionId) => {
-              let directory = null
-              try { directory = scope.modelDirectories.directoryFor(sessionId).store } catch { directory = null }
-              return { directory, api, t, getLocale }
-            },
+            inject: injectUsage,
           }, UsagePill))
+          scope.slots.inject('conversation.composer.dock', () => scope.slots.register({
+            name: 'conversation.composer.dock', id: 'fireworks-usage-strip', order: 1000,
+            inject: injectUsage,
+          }, UsageStrip))
         })
       },
     }
