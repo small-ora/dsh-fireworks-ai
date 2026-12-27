@@ -8,7 +8,7 @@ The plugin keeps one Fireworks account connected in DSH: it stores the API key i
 
 ![Fireworks models with enable switches](docs/assets/fireworks-models.png)
 
-![Fireworks limits strip below the composer](docs/assets/fireworks-composer-strip.png)
+![Fireworks limits popover opened from the composer](docs/assets/fireworks-limits-popover.png)
 
 ## Features
 
@@ -16,8 +16,7 @@ The plugin keeps one Fireworks account connected in DSH: it stores the API key i
 - **Nexus subscription usage**: for a Fireworks Nexus Pro/Max/Ultra/Team account, the page leads with the monthly included-usage percentage and reset, the 5-hour session percentage and reset, plan state, and overage status. Pay-as-you-go platform spend, RPM, and tokens move to a collapsible secondary section.
 - **Pay-as-you-go fallback**: accounts without an active Nexus plan still show monthly spend against the `monthly-spend-usd` cap, serverless RPM, tokens, and the full quota table. Billing and token reports are best-effort; failures become warnings instead of hiding usable data.
 - **Model picker and visibility**: fetches Fireworks chat models, writes a `fireworks` route into an `@deepseek-ai/dsh-llm-pi-ai/provider` row, and lets you search, set the default, and switch the current chat. Each model has an enable switch; disabled models leave the route and disappear from the DSH model picker. `Enable all` and `Keep only default` make a small allowlist quick to set up.
-- **Composer limits strip**: below the composer, a compact strip shows the monthly included-usage bar and the 5-hour session bar with percentages and reset times for Nexus subscriptions; pay-as-you-go accounts see monthly spend and serverless RPM. It shows while the current model is `fireworks` or a `fireworks-*` route such as `fireworks-my` (`usageDisplay=auto`), and is refreshed every 60 seconds.
-- **Composer pill**: a compact reading beside the composer. Subscription accounts see monthly and 5-hour percentages; pay-as-you-go accounts see spend and tokens. `usageDisplay` supports `auto`, `always`, and `off`; polling pauses while the page is hidden.
+- **Clickable limits popover**: the quota indicator beside the composer is a button. Clicking it opens a small dialog above the composer with the monthly included-usage bar, the 5-hour session bar, percentages, reset times, plan state, period, overage state, and the last update time. Pay-as-you-go accounts see monthly spend, RPM, and tokens. `Escape`, an outside click, or the close button dismisses it. `usageDisplay` supports `auto`, `always`, and `off`; polling pauses while the page is hidden.
 - **Bilingual UI**: English and Chinese copy, following DSH's interface language.
 
 ## Requirements
@@ -59,7 +58,7 @@ Restart `dsh web` after a command-line install. A local directory can also be in
 3. Paste the key and click **Connect**. The Host validates it, stores it as the credential reference configured for the plugin (`FIREWORKS_API_KEY` by default), and discovers the account.
 4. Check the **Nexus subscription usage** card for the monthly and 5-hour included-usage percentages. The pay-as-you-go figures are available under **Pay-as-you-go usage**.
 5. In the **Models** card, switch on only the models you want. **Use** saves a model as the default and switches the current chat when one is open. **Keep only default** disables the rest in one click when a Fireworks model is the current default; **Enable all** restores the full catalog.
-6. Watch the **Fireworks limits strip** below the composer for the monthly and 5-hour bars, and the compact pill beside the composer.
+6. Click the Fireworks quota indicator beside the composer to open the limits popover with the monthly and 5-hour bars, reset times, and plan details.
 
 The plugin does not overwrite an existing default model from another provider during **Connect**. If your current default is not Fireworks, the page says so; pick a model to make Fireworks the default. The existing route (`fireworks-my` in a typical profile) is left untouched. Model enable switches apply to the plugin's `fireworks` route; if your default is `fireworks-my`, click **Use** on a Fireworks model first to move the default/current chat to the plugin route.
 
@@ -173,7 +172,7 @@ Layout:
 - No proxy/SOCKS support; requests use the Host's direct network path.
 - No API-key creation, deletion, rotation, billing, or quota changes.
 - Reasoning effort mapping is heuristic: Fireworks does not expose a reasoning capability flag in its model listing, so known model families receive `off/low/medium/high`; other models remain non-reasoning. Set `enableReasoning: false` to disable the mapping entirely.
-- The composer limits strip lives in `conversation.composer.dock`, which DSH renders once the conversation has a composer bar (after the first message). A brand-new hero composer shows only the pill until then.
+- The limits popover opens only on click; the composer shows a compact quota indicator (not the full detail bars).
 - Removing the bundle does not automatically delete the `fireworks-llm` profile override written after connecting; see the security note above.
 - Only chat models are listed; embedding, rerank, audio, and image-generation endpoints are out of scope.
 - Billing and token figures are UTC-month-to-date and may lag live traffic.

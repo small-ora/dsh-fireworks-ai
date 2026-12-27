@@ -67,3 +67,4 @@
 | 2026-12-27 21:08 | 12 | 用户要求像 opencode-go 在对话框下方显示 5h/月限额；SPEC v4 AC12；新增 composer.dock 限额条、`fireworks-*` 可见性、共享 usage store；测试 87 checks + 97 tests | 空白 hero 会话不渲染 composer.dock（仅 pill），已文档化；reviewer2 无 P0/P1，P2 已修复 |
 | 2026-12-27 21:23 | 13 | main=7d4ab1a（0.3.0）；test-home 验证 strip/pill；GitHub CI queued；待 live 部署 0.3.0 | 复用 `deploy-plugin.sh`（新增 version/strip 检查）；部署后刷新即可 |
 | 2026-12-27 21:27 | 14 | 复审 P2 残留（pill 双 unavailable、可见性恢复重取）修复为 b669645；CI 绿；test-home 验证 strip 6%/29.8%、pill 正常；GitHub main 安装 0.3.0 验证 | 待 live 部署：复用 deploy-plugin.sh；live 当前 0.2.0、enabledModels 3、default fireworks-my；部署后 strip 自动对 fireworks-my 生效 |
+| 2026-12-27 21:31 | 15 | 用户澄清：详情应点击输入框内限额信息后在小窗口显示，不应直接展开；参考 dsh-opencode-go；SPEC v5；0.4.0：移除 composer.dock strip，pill 改为按钮 + portal popover；test-home 验证 popover 内容/关闭/空白 hero | 待合并 + live 部署 0.4.0；deploy 脚本改为 popover 检查 |

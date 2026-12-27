@@ -26,6 +26,8 @@ window.__ModuleLoader__.load({
   id: 'dsh-fireworks-ai',
   factory(require) {
     const React = require('react')
+    let ReactDOM = null
+    try { ReactDOM = require('react-dom') } catch { ReactDOM = null }
     const h = React.createElement
     const { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } = React
 
@@ -187,14 +189,13 @@ window.__ModuleLoader__.load({
       retry: 'Retry',
       sessionHint: 'Choosing a model also switches the current chat when one is open.',
       noRouteHint: 'Model selection needs an editable @deepseek-ai/dsh-llm-pi-ai entry in this profile.',
-      stripLabel: 'Fireworks limits',
-      stripPayg: 'Pay-as-you-go',
-      stripMonthly: 'Monthly',
-      stripSession: '5-hour session',
-      stripResets: 'Resets {time}',
-      stripSpend: 'Monthly spend',
-      stripLimit: 'Limit {limit}',
-      stripRpm: 'Serverless RPM',
+      popoverTitle: 'Fireworks limits',
+      popoverMonthly: 'Monthly included usage',
+      popoverSession: 'Current 5-hour session',
+      popoverPeriod: 'Plan period',
+      popoverOverage: 'Overage billing',
+      popoverClose: 'Close',
+      popoverStale: 'Refresh failed; showing the last reading.',
       pillLabel: 'Fireworks usage',
       pillPlanLabel: 'Nexus subscription usage',
       pillPlanMonthly: '{tier} {percent}',
@@ -353,14 +354,13 @@ window.__ModuleLoader__.load({
       retry: '重试',
       sessionHint: '选择模型时，如果当前打开了对话，也会切换当前对话。',
       noRouteHint: '选择模型需要当前 profile 中存在可编辑的 @deepseek-ai/dsh-llm-pi-ai 条目。',
-      stripLabel: 'Fireworks 限额',
-      stripPayg: '按量付费',
-      stripMonthly: '月度',
-      stripSession: '5 小时会话',
-      stripResets: '{time} 重置',
-      stripSpend: '本月花费',
-      stripLimit: '限额 {limit}',
-      stripRpm: 'Serverless RPM',
+      popoverTitle: 'Fireworks 限额',
+      popoverMonthly: '月度包含用量',
+      popoverSession: '当前 5 小时会话',
+      popoverPeriod: '订阅周期',
+      popoverOverage: '超额计费',
+      popoverClose: '关闭',
+      popoverStale: '刷新失败，显示上次读数。',
       pillLabel: 'Fireworks 用量',
       pillPlanLabel: 'Nexus 订阅用量',
       pillPlanMonthly: '{tier} {percent}',
@@ -473,18 +473,29 @@ window.__ModuleLoader__.load({
 .fw-model-action{flex:none}
 .fw-empty{display:flex;flex-direction:column;gap:6px;padding:6px 0}
 .fw-loading{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
-.fw-strip{box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;margin:4px auto 0;padding:6px 10px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}
-.fw-strip.is-stale{color:var(--dsw-alias-state-warn-label)}
-.fw-strip-title{display:inline-flex;align-items:center;gap:5px;flex:none;font-weight:500;color:var(--dsw-alias-label-secondary);white-space:nowrap}
-.fw-strip.is-stale .fw-strip-title{color:var(--dsw-alias-state-warn-label)}
-.fw-strip-stale{color:var(--dsw-alias-state-warn-label);font-weight:400}
-.fw-strip-metrics{display:flex;align-items:center;gap:14px;flex:1;min-width:0;flex-wrap:wrap}
-.fw-strip-metric{display:flex;flex-direction:column;gap:3px;min-width:120px;flex:1}
-.fw-strip-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
-.fw-strip-label{color:var(--dsw-alias-label-tertiary);white-space:nowrap}
-.fw-strip-value{color:var(--dsw-alias-label-primary);font-weight:500}
-.fw-strip-sub{font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fw-strip .fw-meter{height:4px;margin-top:0}
+.fw-pill-trigger{cursor:pointer;border-radius:var(--dsw-radius-sm)}
+@media (hover:hover){.fw-pill-trigger:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.fw-pill-trigger:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
+.fw-pill-chevron{flex:none;opacity:.7;transition:transform .15s ease}
+.fw-pill-trigger[aria-expanded="true"] .fw-pill-chevron{transform:rotate(180deg)}
+.fw-pop{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-panel);font-size:12px;line-height:18px;overflow:auto;outline:none;animation:fw-pop-in .14s ease-out}
+@keyframes fw-pop-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.fw-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fw-pop-brand{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:20px}
+.fw-pop-head-right{display:inline-flex;align-items:center;gap:6px}
+.fw-pop-close{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:none;border-radius:var(--dsw-radius-xs);background:transparent;color:var(--dsw-alias-label-tertiary);font-size:16px;line-height:1;cursor:pointer}
+@media (hover:hover){.fw-pop-close:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}
+.fw-pop-close:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
+.fw-pop-metric{display:flex;flex-direction:column;gap:5px}
+.fw-pop-metric-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.fw-pop-metric-label{color:var(--dsw-alias-label-secondary)}
+.fw-pop-metric-value{font-size:18px;line-height:24px;font-weight:500;color:var(--dsw-alias-label-primary)}
+.fw-pop-metric-sub{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+.fw-pop-kv{display:flex;flex-direction:column;gap:4px;border-top:0.5px solid var(--dsw-alias-border-l2);padding-top:8px}
+.fw-pop-row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.fw-pop-row-label{color:var(--dsw-alias-label-tertiary);flex:none}
+.fw-pop-row-value{color:var(--dsw-alias-label-secondary);text-align:right;overflow-wrap:anywhere}
+.fw-pop-foot{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);margin:0}
 .fw-pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fw-pill svg{width:14px;height:14px;flex:none}
 .fw-pill.is-stale{color:var(--dsw-alias-state-warn-label)}
@@ -499,11 +510,8 @@ window.__ModuleLoader__.load({
   .fw-model-row{align-items:flex-start;flex-wrap:wrap}
   .fw-model-action{width:100%;display:flex;justify-content:flex-end}
   .fw-search{max-width:none}
-  .fw-strip{align-items:flex-start}
-  .fw-strip-title{width:100%}
-  .fw-strip-metric{min-width:calc(50% - 8px)}
 }
-@media (prefers-reduced-motion:reduce){.fw-meter>span,.fw-switch,.fw-switch::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.fw-meter>span,.fw-switch,.fw-switch::after,.fw-pill-chevron{transition:none}.fw-pop{animation:none}}
 `
 
     function errorText(error) {
@@ -1176,20 +1184,6 @@ window.__ModuleLoader__.load({
         modelsCard)
     }
 
-    function formatResetTime(iso, locale) {
-      const date = new Date(iso)
-      if (Number.isNaN(date.getTime())) return '—'
-      const now = new Date()
-      const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
-      try {
-        return date.toLocaleString(safeLocale(locale), sameDay
-          ? { hour: '2-digit', minute: '2-digit' }
-          : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-      } catch {
-        return date.toISOString()
-      }
-    }
-
     const usageStores = new WeakMap()
 
     function getUsageStore(api, directory) {
@@ -1314,12 +1308,156 @@ window.__ModuleLoader__.load({
       return snapshot
     }
 
+    function UsagePopover(props) {
+      const { anchorRef, panelId, subscription, data, stale, t, locale, onClose } = props
+      const [position, setPosition] = useState(null)
+      const panelRef = useRef(null)
+
+      useEffect(() => {
+        const place = () => {
+          const anchor = anchorRef.current
+          if (anchor === null) return
+          const rect = anchor.getBoundingClientRect()
+          const width = Math.min(340, Math.max(260, window.innerWidth - 24))
+          const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + rect.width / 2 - width / 2))
+          const spaceAbove = rect.top - 12
+          const spaceBelow = window.innerHeight - rect.bottom - 12
+          const placeBelow = spaceAbove < 240 && spaceBelow > spaceAbove
+          const maxHeight = Math.max(160, Math.min(520, placeBelow ? spaceBelow : spaceAbove))
+          if (placeBelow) setPosition({ left, top: rect.bottom + 8, width, maxHeight })
+          else setPosition({ left, bottom: window.innerHeight - rect.top + 8, width, maxHeight })
+        }
+        place()
+        window.addEventListener('resize', place)
+        window.addEventListener('scroll', place, true)
+        return () => {
+          window.removeEventListener('resize', place)
+          window.removeEventListener('scroll', place, true)
+        }
+      }, [anchorRef])
+
+      useEffect(() => {
+        if (position !== null) panelRef.current?.focus({ preventScroll: true })
+      }, [position])
+
+      useEffect(() => {
+        const onPointerDown = (event) => {
+          if (panelRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return
+          onClose()
+        }
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          onClose()
+          anchorRef.current?.focus?.({ preventScroll: true })
+        }
+        document.addEventListener('pointerdown', onPointerDown, true)
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [anchorRef, onClose])
+
+      const body = []
+      if (stale) body.push(h(Alert, { key: 'stale', tone: 'warn' }, t('popoverStale')))
+      if (subscription !== null) {
+        const monthly = subscription.monthly
+        const session = subscription.session
+        const usageUnavailable = subscription.usageAvailable === false
+        if (usageUnavailable) body.push(h(Alert, { key: 'unavailable', tone: 'warn' }, t('planUsageUnavailable')))
+        body.push(h('div', { key: 'monthly', className: 'fw-pop-metric' },
+          h('div', { className: 'fw-pop-metric-head' },
+            h('span', { className: 'fw-pop-metric-label' }, t('popoverMonthly')),
+            h('strong', { className: 'fw-pop-metric-value' }, monthly === null ? '—' : formatPercent(monthly.usedPercent))),
+          monthly === null ? null : meterBar(monthly.usedPercent, t('popoverMonthly')),
+          h('div', { className: 'fw-pop-metric-sub' }, monthly === null
+            ? t('planUsageUnavailable')
+            : `${t('planRemaining', { percent: formatPercent(monthly.remainingPercent) })} · ${t('planResets', { time: formatTime(monthly.endTime, locale) })}`)))
+        body.push(h('div', { key: 'session', className: 'fw-pop-metric' },
+          h('div', { className: 'fw-pop-metric-head' },
+            h('span', { className: 'fw-pop-metric-label' }, t('popoverSession')),
+            h('strong', { className: 'fw-pop-metric-value' }, session === null ? '—' : formatPercent(session.usedPercent))),
+          session === null ? null : meterBar(session.usedPercent, t('popoverSession')),
+          h('div', { className: 'fw-pop-metric-sub' }, session === null
+            ? (usageUnavailable ? t('planUsageUnavailable') : t('planNoSession'))
+            : t('planResets', { time: formatTime(session.endTime, locale) }))))
+        body.push(h('div', { key: 'plan', className: 'fw-pop-kv' },
+          h('div', { className: 'fw-pop-row' },
+            h('span', { className: 'fw-pop-row-label' }, t('planStateLabel')),
+            h('span', { className: 'fw-pop-row-value' }, `Nexus ${subscription.tierLabel} · ${planStateText(subscription, t)}`)),
+          h('div', { className: 'fw-pop-row' },
+            h('span', { className: 'fw-pop-row-label' }, t('popoverPeriod')),
+            h('span', { className: 'fw-pop-row-value' }, `${formatTime(subscription.periodStart, locale)} – ${formatTime(subscription.periodEnd, locale)}`)),
+          h('div', { className: 'fw-pop-row' },
+            h('span', { className: 'fw-pop-row-label' }, t('popoverOverage')),
+            h('span', { className: 'fw-pop-row-value' }, overageText(subscription, t)))))
+      } else {
+        const spend = data.spend ?? null
+        const rpm = data.rpm ?? null
+        const tokens = data.tokens ?? null
+        const currency = spend?.currency ?? 'USD'
+        body.push(h('div', { key: 'spend', className: 'fw-pop-metric' },
+          h('div', { className: 'fw-pop-metric-head' },
+            h('span', { className: 'fw-pop-metric-label' }, t('spend')),
+            h('strong', { className: 'fw-pop-metric-value' }, spend === null ? '—' : formatMoney(spend.used ?? 0, currency, locale, true))),
+          spend?.percent === null || spend?.percent === undefined ? null : meterBar(spend.percent, t('spend')),
+          h('div', { className: 'fw-pop-metric-sub' }, spend?.limit === null || spend?.limit === undefined
+            ? t('spendNoLimit')
+            : t('spendLimit', { limit: formatMoney(spend.limit, currency, locale, true) }))))
+        body.push(h('div', { key: 'rpm', className: 'fw-pop-metric' },
+          h('div', { className: 'fw-pop-metric-head' },
+            h('span', { className: 'fw-pop-metric-label' }, t('rpm')),
+            h('strong', { className: 'fw-pop-metric-value' }, formatInt(rpm?.used ?? 0, locale))),
+          rpm?.percent === null || rpm?.percent === undefined ? null : meterBar(rpm.percent, t('rpm')),
+          h('div', { className: 'fw-pop-metric-sub' }, rpm?.limit === null || rpm?.limit === undefined
+            ? t('rpmNoLimit')
+            : t('rpmOfLimit', { limit: formatInt(rpm.limit, locale) }))))
+        body.push(h('div', { key: 'tokens', className: 'fw-pop-metric' },
+          h('div', { className: 'fw-pop-metric-head' },
+            h('span', { className: 'fw-pop-metric-label' }, t('tokens')),
+            h('strong', { className: 'fw-pop-metric-value' }, tokens === null ? '—' : formatInt(tokens.totalTokens ?? 0, locale))),
+          h('div', { className: 'fw-pop-metric-sub' }, tokens === null
+            ? t('noUsageYet')
+            : `${t('tokensPrompt')} ${formatInt(tokens.promptTokens, locale)} · ${t('tokensCompletion')} ${formatInt(tokens.completionTokens, locale)}`)))
+      }
+      body.push(h('p', { key: 'updated', className: 'fw-pop-foot' }, t('lastUpdated', { time: formatTime(data.fetchedAt, locale) })))
+
+      const panel = h('div', {
+        ref: panelRef, id: panelId, role: 'dialog', 'aria-label': t('popoverTitle'), tabIndex: -1,
+        className: 'fw-pop',
+        style: position === null
+          ? { position: 'fixed', left: 0, top: 0, visibility: 'hidden' }
+          : { position: 'fixed', left: position.left, ...(position.top === undefined ? { bottom: position.bottom } : { top: position.top }), width: position.width, maxHeight: position.maxHeight, zIndex: 1300 },
+      },
+      h('div', { className: 'fw-pop-head' },
+        h('div', { className: 'fw-pop-brand' }, h(FlameIcon, { size: 16 }), h('strong', null, t('popoverTitle'))),
+        h('div', { className: 'fw-pop-head-right' },
+          subscription === null ? null : h('span', { className: 'fw-tag is-default' }, `Nexus ${subscription.tierLabel}`),
+          h('button', { type: 'button', className: 'fw-pop-close', 'aria-label': t('popoverClose'), onClick: onClose }, '×'))),
+      body)
+      if (typeof document !== 'undefined' && ReactDOM !== null && typeof ReactDOM.createPortal === 'function') {
+        return ReactDOM.createPortal(panel, document.body)
+      }
+      return panel
+    }
+
     function UsagePill(props) {
       const { directory, api, t, getLocale } = props
       const locale = getLocale()
       const { data, stale, visible } = useUsageSnapshot(api, directory)
+      const [open, setOpen] = useState(false)
+      const triggerRef = useRef(null)
+      const panelId = useId()
+      const close = useCallback(() => setOpen(false), [])
+      useEffect(() => {
+        if (!visible) setOpen(false)
+      }, [visible])
       if (!visible || data === null) return null
       const subscription = data.subscription ?? null
+      let pillLabel
+      let pillTitle
+      const children = []
       if (subscription !== null) {
         const monthly = subscription.monthly
         const session = subscription.session
@@ -1330,21 +1468,20 @@ window.__ModuleLoader__.load({
         const sessionText = session === null
           ? (usageUnavailable ? null : t('pillPlanNoSession'))
           : t('pillPlanSession', { percent: formatPercent(session.usedPercent) })
-        let title
         if (monthly === null) {
-          title = t(stale ? 'pillPlanTitleUnavailableStale' : 'pillPlanTitleUnavailable', {
+          pillTitle = t(stale ? 'pillPlanTitleUnavailableStale' : 'pillPlanTitleUnavailable', {
             tier: subscription.tierLabel,
             time: formatTime(data.fetchedAt, locale),
           })
         } else if (session === null) {
-          title = t(stale ? 'pillPlanTitleNoSessionStale' : 'pillPlanTitleNoSession', {
+          pillTitle = t(stale ? 'pillPlanTitleNoSessionStale' : 'pillPlanTitleNoSession', {
             tier: subscription.tierLabel,
             monthly: formatPercent(monthly.usedPercent),
             monthlyReset: formatTime(monthly.endTime, locale),
             time: formatTime(data.fetchedAt, locale),
           })
         } else {
-          title = t(stale ? 'pillPlanTitleStale' : 'pillPlanTitle', {
+          pillTitle = t(stale ? 'pillPlanTitleStale' : 'pillPlanTitle', {
             tier: subscription.tierLabel,
             monthly: formatPercent(monthly.usedPercent),
             monthlyReset: formatTime(monthly.endTime, locale),
@@ -1353,94 +1490,44 @@ window.__ModuleLoader__.load({
             time: formatTime(data.fetchedAt, locale),
           })
         }
-        return h('span', {
-          className: `fw-pill${stale ? ' is-stale' : ''}`, role: 'status', 'aria-label': t('pillPlanLabel'), title,
-        },
-        h(FlameIcon, { size: 14 }),
-        h('span', { className: 'fw-pill-text' }, monthlyText),
-        sessionText === null ? null : h('span', { className: 'fw-pill-sep', 'aria-hidden': true }, '·'),
-        sessionText === null ? null : h('span', { className: 'fw-pill-text' }, sessionText),
-        stale ? h('span', { className: 'fw-pill-text' }, `· ${t('pillStale')}`) : null)
+        pillLabel = t('pillPlanLabel')
+        children.push(h('span', { key: 'monthly', className: 'fw-pill-text' }, monthlyText))
+        if (sessionText !== null) {
+          children.push(h('span', { key: 'sep', className: 'fw-pill-sep', 'aria-hidden': true }, '·'))
+          children.push(h('span', { key: 'session', className: 'fw-pill-text' }, sessionText))
+        }
+      } else {
+        const spend = data.spend ?? null
+        const currency = spend?.currency ?? 'USD'
+        const spendText = spend?.limit === null || spend?.limit === undefined
+          ? t('pillSpendNoLimit', { used: formatMoney(spend?.used ?? 0, currency, locale, true) })
+          : t('pillSpend', { used: formatMoney(spend.used, currency, locale, true), limit: formatMoney(spend.limit, currency, locale, true) })
+        const tokenText = t('pillTokens', { tokens: formatCompact(data.tokens?.totalTokens ?? 0, locale) })
+        pillTitle = t(stale ? 'pillTitleStale' : 'pillTitle', {
+          spend: spendText,
+          tokens: formatInt(data.tokens?.totalTokens ?? 0, locale),
+          time: formatTime(data.fetchedAt, locale),
+        })
+        pillLabel = t('pillLabel')
+        children.push(h('span', { key: 'spend', className: 'fw-pill-text' }, spendText))
+        children.push(h('span', { key: 'sep', className: 'fw-pill-sep', 'aria-hidden': true }, '·'))
+        children.push(h('span', { key: 'tokens', className: 'fw-pill-text' }, tokenText))
       }
-      const spend = data.spend ?? null
-      const currency = spend?.currency ?? 'USD'
-      const spendText = spend?.limit === null || spend?.limit === undefined
-        ? t('pillSpendNoLimit', { used: formatMoney(spend?.used ?? 0, currency, locale, true) })
-        : t('pillSpend', { used: formatMoney(spend.used, currency, locale, true), limit: formatMoney(spend.limit, currency, locale, true) })
-      const tokenText = t('pillTokens', { tokens: formatCompact(data.tokens?.totalTokens ?? 0, locale) })
-      const title = t(stale ? 'pillTitleStale' : 'pillTitle', {
-        spend: spendText,
-        tokens: formatInt(data.tokens?.totalTokens ?? 0, locale),
-        time: formatTime(data.fetchedAt, locale),
-      })
-      return h('span', {
-        className: `fw-pill${stale ? ' is-stale' : ''}`, role: 'status', 'aria-label': t('pillLabel'), title,
+      if (stale) children.push(h('span', { key: 'stale', className: 'fw-pill-text' }, `· ${t('pillStale')}`))
+      const trigger = h('button', {
+        type: 'button', ref: triggerRef,
+        className: `fw-pill fw-pill-trigger${stale ? ' is-stale' : ''}`,
+        'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? panelId : undefined,
+        'aria-label': pillLabel, title: pillTitle,
+        onClick: () => setOpen((value) => !value),
       },
       h(FlameIcon, { size: 14 }),
-      h('span', { className: 'fw-pill-text' }, spendText),
-      h('span', { className: 'fw-pill-sep', 'aria-hidden': true }, '·'),
-      h('span', { className: 'fw-pill-text' }, tokenText),
-      stale ? h('span', { className: 'fw-pill-text' }, `· ${t('pillStale')}`) : null)
-    }
-
-    function UsageStrip(props) {
-      const { directory, api, t, getLocale } = props
-      const locale = getLocale()
-      const { data, stale, visible } = useUsageSnapshot(api, directory)
-      if (!visible || data === null) return null
-      const subscription = data.subscription ?? null
-      const metrics = []
-      let label
-      if (subscription !== null) {
-        label = `Nexus ${subscription.tierLabel}`
-        const monthly = subscription.monthly
-        const session = subscription.session
-        metrics.push({
-          key: 'monthly', label: t('stripMonthly'),
-          value: monthly === null ? '—' : formatPercent(monthly.usedPercent),
-          sub: monthly === null ? t('planUsageUnavailable') : t('stripResets', { time: formatResetTime(monthly.endTime, locale) }),
-          percent: monthly === null ? null : monthly.usedPercent,
-        })
-        metrics.push({
-          key: 'session', label: t('stripSession'),
-          value: session === null ? '—' : formatPercent(session.usedPercent),
-          sub: session === null
-            ? (subscription.usageAvailable === false ? t('planUsageUnavailable') : t('planNoSession'))
-            : t('stripResets', { time: formatResetTime(session.endTime, locale) }),
-          percent: session === null ? null : session.usedPercent,
-        })
-      } else {
-        label = t('stripPayg')
-        const spend = data.spend ?? null
-        const rpm = data.rpm ?? null
-        const currency = spend?.currency ?? 'USD'
-        metrics.push({
-          key: 'spend', label: t('stripSpend'),
-          value: spend === null ? '—' : formatMoney(spend.used ?? 0, currency, locale, true),
-          sub: spend?.limit === null || spend?.limit === undefined
-            ? t('spendNoLimit')
-            : t('stripLimit', { limit: formatMoney(spend.limit, currency, locale, true) }),
-          percent: spend?.percent ?? null,
-        })
-        metrics.push({
-          key: 'rpm', label: t('stripRpm'),
-          value: formatInt(rpm?.used ?? 0, locale),
-          sub: rpm?.limit === null || rpm?.limit === undefined ? t('rpmNoLimit') : t('rpmOfLimit', { limit: formatInt(rpm.limit, locale) }),
-          percent: rpm?.percent ?? null,
-        })
-      }
-      const title = `${label} · ${metrics.map((metric) => `${metric.label} ${metric.value}`).join(' · ')}${stale ? ` · ${t('pillStale')}` : ''}`
-      return h('div', {
-        className: `fw-strip${stale ? ' is-stale' : ''}`, role: 'group', 'aria-label': t('stripLabel'), title,
-      },
-      h('div', { className: 'fw-strip-title' }, h(FlameIcon, { size: 13 }), h('span', null, label), stale ? h('span', { className: 'fw-strip-stale' }, `· ${t('pillStale')}`) : null),
-      h('div', { className: 'fw-strip-metrics' },
-        metrics.map((metric) => h('div', { key: metric.key, className: 'fw-strip-metric' },
-          h('div', { className: 'fw-strip-line' },
-            h('span', { className: 'fw-strip-label' }, metric.label),
-            h('span', { className: 'fw-strip-value' }, metric.value)),
-          metric.percent === null || metric.percent === undefined ? null : meterBar(metric.percent, metric.label),
-          h('div', { className: 'fw-strip-sub' }, metric.sub)))))
+      ...children,
+      h('svg', { className: 'fw-pill-chevron', viewBox: '0 0 12 12', width: 10, height: 10, 'aria-hidden': true },
+        h('path', { d: 'M2.5 4.5 6 8l3.5-3.5', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' })))
+      return h(React.Fragment, null,
+        trigger,
+        open ? h(UsagePopover, { anchorRef: triggerRef, panelId, subscription, data, stale, t, locale, onClose: close }) : null)
     }
 
     return {
@@ -1534,10 +1621,6 @@ window.__ModuleLoader__.load({
             name: 'conversation.input.right', id: 'fireworks-usage', order: 1000,
             inject: injectUsage,
           }, UsagePill))
-          scope.slots.inject('conversation.composer.dock', () => scope.slots.register({
-            name: 'conversation.composer.dock', id: 'fireworks-usage-strip', order: 1000,
-            inject: injectUsage,
-          }, UsageStrip))
         })
       },
     }
