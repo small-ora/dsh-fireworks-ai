@@ -1,9 +1,9 @@
-# SPEC: DSH Fireworks 插件（v4）
+# SPEC: DSH Fireworks 插件（v5）
 
 - 任务：为 DeepSeek Harness（DSH）提供 Fireworks AI 单账号接入、限额/用量查看与模型选择；完成后上传 GitHub。
 - 提出人 / 日期：用户 / 2026-12-27
 - 级别：L2（理由：新增 Host + Client 插件、跨 `llm-pi-ai` 配置写入、外部 API 与凭据存储；不修改 DSH 鉴权体系或数据 schema，未达 L3；人可推翻）
-- 状态：v4 按用户反馈更新（对话框下方显示 5 小时/月度限额条，类似 opencode-go）；SPEC 文案未单独逐条确认
+- 状态：v5 按用户反馈更新（点击输入框内限额指示器打开小窗口查看 5 小时/月度详情，类似 opencode-go；不再在输入框下方直接展开详情）；SPEC 文案未单独逐条确认
 
 ## 1. 目标（一句话）
 
@@ -24,7 +24,7 @@
 | AC9 | 升级：将本机 DSH 从 `0.2.2-rc.5` 升级到 `0.3.0-rc.5`（含所需 Node 24.24.0），保留现有 profile、凭据与可回滚路径；升级后在 `0.3.0-rc.5` 上完成插件安装、真实 API、模型请求与 GUI 验证，且原有 profile 启动无新增失败。 | `dsh --version`；`node -v`；`systemctl --user status dsh-web`；`dsh --profile web --dump-config`；浏览器 + 真实请求；升级日志与回滚记录。 | 已验证 |
 | AC10 | Nexus Pro 订阅用量：当 key 可见当前账号的 ACTIVE Nexus 计划（Pro/Max/Ultra/Team/Enterprise）时，Fireworks 页以订阅用量为主：显示计划 tier/状态、月度 included usage 百分比与重置时间、5 小时 session 窗口百分比与重置时间（无活跃窗口时明确说明）、overage 状态；按量付费数据降级到可折叠的 “Pay-as-you-go” 区域。活跃订阅下不再把平台 `CREDIT_DEPLETED` 当作阻塞警告；无 Nexus 计划或计划接口不可用时回退到按量付费展示并给出可读状态。输入框 pill 在订阅模式下显示计划月度/5 小时百分比。 | 浏览器用当前 Pro 账号核对 `/v1/accounts/{id}/nexusPlans` 与 `/users/{uid}/nexusPlanUsage` 数值；`test/api.test.js`、`test/usage.test.js`、`test/controller.test.js` 覆盖 Pro、无计划、rollingWindow=null、计划/用量接口失败；浏览器检查 pill。 | 未验证 |
 | AC11 | 模型启用选择：Settings 的模型列表每个模型有启用/禁用开关，并支持“启用全部”“仅保留默认”；禁用后模型从 `fireworks-llm` 路由的 `models` 中移除，DSH 模型选择器不再出现；启用后重新出现；至少保留 1 个启用模型；禁用当前默认模型时自动把默认模型切到另一个启用模型并提示；开关状态写入 `fireworks-llm` 行（`enabledModels`）并在刷新/重启后保持；`models()` 返回启用集合；`selectModel` 拒绝未启用模型。 | 浏览器逐项开关并检查 DSH 模型选择器；检查 profile 中 `fireworks-llm` 行的 `enabledModels` 与 `models`；`test/models.test.js`、`test/controller.test.js`、`test/descriptors.test.js` 覆盖启用/禁用/最后一个/默认模型切换/持久化。 | 已验证 |
-| AC12 | 对话框下方限额条：在 `conversation.composer.dock` 注册紧凑限额条，类似 opencode-go；Nexus 订阅模式显示月度包含用量与 5 小时会话用量两条进度条、百分比与重置时间；按量付费模式显示月度花费与 RPM；当前模型 provider 为 `fireworks` 或 `fireworks-*`（如现有 `fireworks-my`）时 `auto` 显示，`always` 始终显示，`off` 隐藏；60 秒刷新、隐藏暂停、失败保留上次读数并标记 stale；与输入框右侧 pill 并存。 | 浏览器检查 composer 下方出现两条限额条及数值/重置时间；`test/client-logic.test.js` 覆盖 `fireworks-my` 可见性；`npm run check` 检查 `conversation.composer.dock` 注册；截图 `docs/assets/fireworks-composer-strip.png`。 | 已验证 |
+| AC12 | 输入框内限额指示器 + 点击小窗口：`conversation.input.right` 的限额指示器为按钮（`aria-haspopup="dialog"`、`aria-expanded`）；点击后在输入框上方/下方打开浮层小窗口（portal 到 body，`role="dialog"`），显示 Nexus 月度包含用量与 5 小时会话的百分比、进度条、重置时间、订阅状态、周期、overage 状态与更新时间；按量付费显示月度花费、RPM、token；`Escape`/点击外部/关闭按钮可关闭；stale 时显示可见提示；空白 hero 会话也可点击 pill 打开；不再在输入框下方直接展开详情条。 | 浏览器点击 pill 检查小窗口内容与位置、点击外部/Escape 关闭、`fireworks-my` 会话可见性、空白 hero 可点击；`npm run check` 检查 `aria-haspopup`/dialog；截图 `docs/assets/fireworks-limits-popover.png`。 | 未验证 |
 
 规则：实现开始后不得为通过实现而改 AC；确需变更 → 升版本 + 人确认，并在验收包列 `old → new`。
 
@@ -92,3 +92,4 @@
 | v2 | 2026-12-27 | 目标改为 DSH 0.3.0-rc.5 + Node 24.24.0；AC4/AC6 改为 `fireworks-llm` provider row；新增 AC9 升级与新版验证；Q4 目标版本 | 用户新指令（“兼容新版本…升级 DSH…在新版本上测试”） |
 | v3 | 2026-12-27 | 新增 AC10（Nexus Pro 订阅用量优先）与 AC11（模型启用选择）；接口增加 Nexus 订阅端点与 `setModelVisibility`；按量付费降级为次要区域 | 用户反馈（Pro 订阅显示成按量付费；只想启用部分模型） |
 | v4 | 2026-12-27 | 新增 AC12：对话框下方 `conversation.composer.dock` 显示 5 小时/月度限额条；`auto` 识别 `fireworks-*` 路由 | 用户反馈（像 opencode-go 在对话框下面显示限额） |
+| v5 | 2026-12-27 | AC12 改为：输入框内限额指示器点击后打开浮层小窗口查看 5 小时/月度详情；不再直接显示下方详情条 | 用户反馈（详情应点击限额信息后出现在小窗口，参考 dsh-opencode-go） |
