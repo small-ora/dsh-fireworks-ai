@@ -77,7 +77,6 @@ window.__ModuleLoader__.load({
       account: 'Account',
       accountId: 'Account ID',
       accountStatus: 'Account status',
-      accountStatusPlan: 'Nexus {tier} · {state}',
       planLabel: 'Nexus plan',
       planNoPlan: 'No active Nexus plan',
       planActive: 'Active',
@@ -147,6 +146,7 @@ window.__ModuleLoader__.load({
       refreshModels: 'Refresh models',
       modelsEnableAll: 'Enable all',
       modelsOnlyDefault: 'Keep only default',
+      modelsOnlyDefaultHint: 'Set a Fireworks model as default first',
       modelsEnabledCount: '{enabled} of {count} enabled',
       modelsVisibilityBusy: 'Updating…',
       modelsVisibilityUpdated: 'Enabled models updated.',
@@ -235,7 +235,6 @@ window.__ModuleLoader__.load({
       account: '账号',
       accountId: '账号 ID',
       accountStatus: '账号状态',
-      accountStatusPlan: 'Nexus {tier} · {state}',
       planLabel: 'Nexus 订阅',
       planNoPlan: '未检测到 Nexus 订阅',
       planActive: '生效中',
@@ -305,6 +304,7 @@ window.__ModuleLoader__.load({
       refreshModels: '刷新模型',
       modelsEnableAll: '全部启用',
       modelsOnlyDefault: '仅保留默认',
+      modelsOnlyDefaultHint: '请先把 Fireworks 模型设为默认',
       modelsEnabledCount: '已启用 {enabled} / {count} 个',
       modelsVisibilityBusy: '更新中…',
       modelsVisibilityUpdated: '启用模型已更新。',
@@ -833,14 +833,11 @@ window.__ModuleLoader__.load({
 
       const keepOnlyDefault = () => {
         if (visibilityBusy || models === null) return
-        const defaultSelection = status?.defaultModel ?? null
-        const defaultId = defaultSelection !== null && defaultSelection.provider === status?.providerId
-          && models.models.some((model) => model.id === defaultSelection.model)
-          ? defaultSelection.model
-          : (enabledIds[0] ?? models.models[0]?.id ?? null)
-        if (defaultId === null) return
-        if (enabledIds.length === 1 && enabledIds[0] === defaultId) return
-        void saveVisibility([defaultId])
+        const selection = status?.defaultModel ?? null
+        if (selection === null || selection.provider !== status?.providerId) return
+        if (!models.models.some((model) => model.id === selection.model)) return
+        if (enabledIds.length === 1 && enabledIds[0] === selection.model) return
+        void saveVisibility([selection.model])
       }
 
       const useModel = async (model) => {
@@ -900,10 +897,9 @@ window.__ModuleLoader__.load({
       const session = subscription?.session ?? null
       const accountWarning = accountState !== '' && accountState !== 'UNSUSPENDED'
         && !(subscription?.active === true && accountState === 'CREDIT_DEPLETED')
-      const accountStatusText = subscription === null
-        ? statusLabel(accountState, t)
-        : t('accountStatusPlan', { tier: subscription.tierLabel, state: planStateText(subscription, t) })
+      const accountStatusText = statusLabel(accountState, t)
       const defaultSelection = status?.defaultModel ?? null
+      const defaultIsFireworks = defaultSelection !== null && defaultSelection.provider === status?.providerId
       const defaultModelLabel = defaultSelection === null
         ? t('noDefaultModel')
         : defaultSelection.provider === status?.providerId
@@ -990,7 +986,13 @@ window.__ModuleLoader__.load({
         status.routeError === null || status.routeError === undefined ? null : h(Alert, { tone: 'warn' }, `${t('routeErrorLabel')}: ${status.routeError}`),
         accountWarning ? h(Alert, { tone: 'warn' }, t('accountWarning', { state: statusLabel(accountState, t) })) : null)
 
-      const warnings = (usage?.warnings ?? []).filter((warning) => !String(warning).startsWith('Fireworks reports account state'))
+      const paygWarnings = (usage?.warnings ?? []).filter((warning) => /^(Billing summary|Token usage|Quota list) unavailable/.test(String(warning)))
+      const warnings = (usage?.warnings ?? []).filter((warning) => {
+        const text = String(warning)
+        if (text.startsWith('Fireworks reports account state')) return false
+        if (subscription !== null && /^(Billing summary|Token usage|Quota list) unavailable/.test(text)) return false
+        return true
+      })
       const quotaList = h('div', { className: 'fw-quota-list' },
         (usage?.quotas ?? []).map((quota) => h('div', { key: quota.name, className: 'fw-quota-row' },
           h('span', { className: 'fw-quota-name' }, quotaLabel(quota.shortName, t)),
@@ -1067,6 +1069,8 @@ window.__ModuleLoader__.load({
                 h('details', { className: 'fw-details' },
                   h('summary', null, t('paygTitle')),
                   h('p', { className: 'fw-muted' }, t('paygDescription')),
+                  paygWarnings.length > 0 ? h('div', { className: 'fw-stack' },
+                    paygWarnings.map((warning, index) => h(Alert, { key: `payg-warning-${index}`, tone: 'warn' }, warning))) : null,
                   paygBlock,
                   h('p', { className: 'fw-muted' }, t('allQuotas', { count: usage.quotas?.length ?? 0 })),
                   quotaList)),
@@ -1079,7 +1083,7 @@ window.__ModuleLoader__.load({
             h('p', { className: 'fw-muted' }, t('modelsDescription'))),
           h('div', { className: 'fw-row' },
             h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: enableAllModels, disabled: modelsBusy || visibilityBusy || models === null || enabledIds.length === modelsLoaded.length }, t('modelsEnableAll')),
-            h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: keepOnlyDefault, disabled: modelsBusy || visibilityBusy || models === null || enabledIds.length <= 1 }, t('modelsOnlyDefault')),
+            h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: keepOnlyDefault, disabled: modelsBusy || visibilityBusy || models === null || enabledIds.length <= 1 || !defaultIsFireworks, title: defaultIsFireworks ? undefined : t('modelsOnlyDefaultHint') }, t('modelsOnlyDefault')),
             h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: () => { void loadModels(true) }, disabled: modelsBusy || visibilityBusy }, modelsBusy ? t('refreshing') : t('refreshModels')))),
         modelsError === null ? null : h(Alert, { tone: 'error', onRetry: () => { void loadModels(true) }, busy: modelsBusy, retryLabel: t('retry') }, t('errorPrefix', { message: modelsError })),
         selectError === null ? null : h(Alert, { tone: 'error' }, t('errorPrefix', { message: selectError })),

@@ -55,7 +55,7 @@ dsh plugin --profile web add link:/path/to/dsh-fireworks-ai
 2. 如还没有 Key，到 [Fireworks API Keys](https://app.fireworks.ai/settings/users/api-keys) 创建。
 3. 粘贴 Key 并点击 **连接**。Host 会校验 Key、保存为插件配置的凭据引用（默认 `FIREWORKS_API_KEY`），并发现账号。
 4. 在 **Nexus 订阅用量** 卡片查看月度与 5 小时包含用量百分比；按量付费数据在 **按量付费用量** 折叠区域。
-5. 在 **模型** 卡片只打开你想用的模型。点击 **使用** 会保存默认模型；如果当前打开了对话，也会切换当前对话。**仅保留默认** 可一键禁用其余模型，**全部启用** 恢复完整目录。
+5. 在 **模型** 卡片只打开你想用的模型。点击 **使用** 会保存默认模型；如果当前打开了对话，也会切换当前对话。**仅保留默认** 在当前默认模型属于 Fireworks 时可一键禁用其余模型；**全部启用** 恢复完整目录。
 6. 在输入框右侧查看 Fireworks 用量条。
 
 **连接** 不会覆盖其他 provider 的现有默认模型。若当前默认不是 Fireworks，页面会提示；选择模型后才会把 Fireworks 设为默认。已有路由（例如当前 profile 的 `fireworks-my`）保持不变。
@@ -142,7 +142,7 @@ Fireworks 可能返回 `CREDIT_DEPLETED`、`MONTHLY_SPEND_LIMIT_EXCEEDED` 等状
 无构建步骤、无运行时 npm 依赖。Host 与浏览器端都是普通 ESM/JS；测试使用 `node:test`。
 
 ```sh
-npm run verify      # 包检查 + 92 个单元测试
+npm run verify      # 包检查 + 97 个单元测试
 npm test            # 仅单元测试
 npm run check       # manifest、locale、icon、语法、密钥形态扫描
 ```

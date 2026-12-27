@@ -410,12 +410,12 @@ export class FireworksController {
     const account = accounts.find((row) => row.id === this.activeAccountId) ?? accounts[0]
     this.activeAccountId = account.id
     const period = utcMonthRange(this.now())
-    const [planResult, quotasResult, summaryResult, usageResult, identityResult] = await Promise.allSettled([
+    // Plan and quota endpoints are fast and required to decide the mode.
+    // Billing reports can take 10-15s (or hang); once an active subscription is
+    // known, cap them so subscription usage is not held hostage by payg data.
+    const [planResult, quotasResult] = await Promise.allSettled([
       client.listNexusPlans(account.id),
       client.listQuotas(account.id),
-      client.getBillingSummary(account.id, period),
-      client.getBillingUsage(account.id, period),
-      client.verifyIdentity(),
     ])
     const errors = {}
     let quotas = []
@@ -433,21 +433,28 @@ export class FireworksController {
     } else if (!isNexusUnavailable(planResult.reason)) {
       errors.plan = safeMessage(planResult.reason)
     }
-    let planUsage = null
-    if (plan !== null) {
+
+    const billingTimeout = plan !== null ? Math.min(this.config.timeoutMs, 4_000) : this.config.timeoutMs
+    const billingPromise = Promise.allSettled([
+      client.getBillingSummary(account.id, { ...period, timeoutMs: billingTimeout }),
+      client.getBillingUsage(account.id, { ...period, timeoutMs: billingTimeout }),
+    ])
+    const planUsagePromise = plan === null ? Promise.resolve(null) : (async () => {
       try {
-        const identity = identityResult.status === 'fulfilled' ? identityResult.value : null
-        if (identity === null) throw identityResult.reason
+        const identity = await client.verifyIdentity()
         if (identity.email.length === 0) {
           throw new FireworksApiError('identity-unavailable', 'Fireworks did not report the signed-in email for this key.', { retryable: false })
         }
         const userId = await client.resolveNexusUser(account.id, identity.email)
-        planUsage = await client.getNexusPlanUsage(account.id, userId)
+        return await client.getNexusPlanUsage(account.id, userId)
       } catch (error) {
         if (error instanceof FireworksApiError && error.code === 'auth-failed') throw error
-        if (!isNexusUnavailable(error)) errors.planUsage = safeMessage(error)
+        errors.planUsage = safeMessage(error)
+        return null
       }
-    }
+    })()
+    const [billingResults, planUsage] = await Promise.all([billingPromise, planUsagePromise])
+    const [summaryResult, usageResult] = billingResults
     let summary
     if (summaryResult.status === 'fulfilled') summary = summaryResult.value
     else errors.summary = safeMessage(summaryResult.reason)

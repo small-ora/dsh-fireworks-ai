@@ -212,7 +212,7 @@ export function buildSubscriptionView(plan, usage) {
     periodEnd: typeof plan.currentPeriodEndTime === 'string' && plan.currentPeriodEndTime.length > 0
       ? plan.currentPeriodEndTime
       : (typeof plan.endTime === 'string' ? plan.endTime : ''),
-    overageEnabled: plan.overageEnabled === true,
+    overageEnabled: plan.overageEnabled === true ? true : plan.overageEnabled === false ? false : null,
     overageStatus: typeof usage?.overageStatus === 'string' ? usage.overageStatus : 'OVERAGE_STATUS_UNSPECIFIED',
     monthly: percentWindow(usage?.monthly),
     session: percentWindow(usage?.rollingWindow),

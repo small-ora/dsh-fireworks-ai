@@ -192,6 +192,9 @@ test('buildSubscriptionView handles no session and missing usage', () => {
   assert.equal(noUsage.monthly, null)
   assert.equal(noUsage.session, null)
   assert.equal(buildSubscriptionView(null, null), null)
+  const unknownOverage = buildSubscriptionView({ tier: 'PRO', state: 'ACTIVE' }, null)
+  assert.equal(unknownOverage.overageEnabled, null)
+  assert.equal(unknownOverage.overageStatus, 'OVERAGE_STATUS_UNSPECIFIED')
 })
 
 test('buildUsageView prefers an active Nexus plan over pay-as-you-go and suppresses the credit-depleted warning', () => {

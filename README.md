@@ -55,7 +55,7 @@ Restart `dsh web` after a command-line install. A local directory can also be in
 2. Create a key at [Fireworks API keys](https://app.fireworks.ai/settings/users/api-keys) if you do not have one.
 3. Paste the key and click **Connect**. The Host validates it, stores it as the credential reference configured for the plugin (`FIREWORKS_API_KEY` by default), and discovers the account.
 4. Check the **Nexus subscription usage** card for the monthly and 5-hour included-usage percentages. The pay-as-you-go figures are available under **Pay-as-you-go usage**.
-5. In the **Models** card, switch on only the models you want. **Use** saves a model as the default and switches the current chat when one is open. **Keep only default** disables the rest in one click; **Enable all** restores the full catalog.
+5. In the **Models** card, switch on only the models you want. **Use** saves a model as the default and switches the current chat when one is open. **Keep only default** disables the rest in one click when a Fireworks model is the current default; **Enable all** restores the full catalog.
 6. Watch the Fireworks pill beside the composer for a compact subscription reading.
 
 The plugin does not overwrite an existing default model from another provider during **Connect**. If your current default is not Fireworks, the page says so; pick a model to make Fireworks the default. The existing route (`fireworks-my` in a typical profile) is left untouched.
@@ -142,7 +142,7 @@ Fireworks reports states such as `CREDIT_DEPLETED` or `MONTHLY_SPEND_LIMIT_EXCEE
 No build step and no runtime npm dependencies. The Host and browser halves are plain ESM/JS; tests use `node:test`.
 
 ```sh
-npm run verify      # package checks + 92 unit tests
+npm run verify      # package checks + 97 unit tests
 npm test            # unit tests only
 npm run check       # manifest, locale, icon, syntax, secret-shape checks
 ```

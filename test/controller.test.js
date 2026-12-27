@@ -352,6 +352,33 @@ test('usage treats a 404/403 Nexus plan endpoint as no plan without a warning', 
   assert.equal(view.warnings.length, 0)
 })
 
+test('usage reports a plan endpoint 5xx as a warning and keeps pay-as-you-go data', async () => {
+  const { controller } = makeWorld({ fetch: { planStatus: 503 } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'payg')
+  assert.equal(view.subscription, null)
+  assert.equal(view.spend.used, 12.5)
+  assert.match(view.warnings[0], /Nexus plan unavailable: Fireworks is temporarily unavailable/)
+})
+
+test('usage reports an identity failure on an active plan without hiding the plan', async () => {
+  const { controller } = makeWorld({ fetch: { identityStatus: 503 } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.tierLabel, 'Pro')
+  assert.equal(view.subscription.usageAvailable, false)
+  assert.match(view.warnings[0], /Nexus plan usage unavailable: Fireworks is temporarily unavailable/)
+})
+
+test('usage reports a user lookup failure on an active plan without guessing a user', async () => {
+  const { controller } = makeWorld({ fetch: { usersStatus: 503 } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.tierLabel, 'Pro')
+  assert.equal(view.subscription.usageAvailable, false)
+  assert.match(view.warnings[0], /Nexus plan usage unavailable: Fireworks is temporarily unavailable/)
+})
+
 test('usage keeps the plan and reports a plan-usage failure as a warning', async () => {
   const { controller } = makeWorld({ fetch: { planUsageStatus: 503 } })
   const view = await controller.usage()
@@ -407,7 +434,7 @@ test('models filters chat models, caches, and refreshes', async () => {
   assert.ok(fetchImpl.calls.length > before)
 })
 
-test('models returns every catalog model as enabled for a row without an allowlist', async () => {
+test('models uses the route models as the enabled set for a legacy row without an allowlist', async () => {
   const entry = {
     options: {
       id: 'fireworks-llm',

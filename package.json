@@ -1,6 +1,6 @@
 {
   "name": "dsh-fireworks-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fireworks AI account limits, usage, and model selection for DeepSeek Harness.",
   "type": "module",
   "license": "MIT",

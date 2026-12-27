@@ -252,7 +252,7 @@ function normalizeNexusPlan(raw) {
     currentPeriodEndTime: typeof raw.currentPeriodEndTime === 'string' ? raw.currentPeriodEndTime : '',
     startTime: typeof raw.startTime === 'string' ? raw.startTime : '',
     endTime: typeof raw.endTime === 'string' ? raw.endTime : '',
-    overageEnabled: raw.overageEnabled === true,
+    overageEnabled: typeof raw.overageEnabled === 'boolean' ? raw.overageEnabled : null,
     allowModelChoice: raw.allowModelChoice === true,
     seatCount: Number.isFinite(Number(raw.seatCount)) ? Number(raw.seatCount) : 0,
     memberSeatCount: Number.isFinite(Number(raw.memberSeatCount)) ? Number(raw.memberSeatCount) : 0,
@@ -384,23 +384,35 @@ export class FireworksClient {
   /**
    * Resolve the Nexus user id for the signed-in email. The users endpoint
    * requires a concrete user id for `nexusPlanUsage`; wildcards are refused.
+   * Never guess: on a Team/Enterprise account another member's usage must not
+   * be shown, so an exact (case-insensitive) email match is required.
    */
   async resolveNexusUser(accountId, email) {
-    if (typeof email !== 'string' || email.length === 0) {
+    if (typeof email !== 'string' || email.trim().length === 0) {
       throw new FireworksApiError('identity-unavailable', 'Fireworks did not report the signed-in email for this key.', { retryable: false })
     }
-    const query = new URLSearchParams({ filter: `email="${email}"`, pageSize: '2' })
-    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/users?${query}`)
-    if (!Array.isArray(body.users)) {
-      throw new FireworksApiError('invalid-response', 'Fireworks returned no user list.', { retryable: true })
+    const wanted = email.trim().toLowerCase()
+    let pageToken = ''
+    for (let page = 0; page < 10; page += 1) {
+      const query = new URLSearchParams({ filter: `email="${email.trim()}"`, pageSize: '50' })
+      if (pageToken.length > 0) query.set('pageToken', pageToken)
+      const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/users?${query}`)
+      if (!Array.isArray(body.users)) {
+        throw new FireworksApiError('invalid-response', 'Fireworks returned no user list.', { retryable: true })
+      }
+      const user = body.users.find((row) => typeof row?.email === 'string' && row.email.trim().toLowerCase() === wanted)
+      if (user !== undefined) {
+        const name = typeof user.name === 'string' ? user.name : ''
+        const userId = name.split('/').pop() ?? ''
+        if (userId.length === 0) {
+          throw new FireworksApiError('identity-unavailable', 'Fireworks returned a user without an id.', { retryable: false })
+        }
+        return userId
+      }
+      pageToken = typeof body.nextPageToken === 'string' ? body.nextPageToken : ''
+      if (pageToken.length === 0) break
     }
-    const user = body.users.find((row) => row?.email === email) ?? body.users[0]
-    const name = typeof user?.name === 'string' ? user.name : ''
-    const userId = name.split('/').pop() ?? ''
-    if (userId.length === 0) {
-      throw new FireworksApiError('identity-unavailable', 'Fireworks did not find a user for this API key.', { retryable: false })
-    }
-    return userId
+    throw new FireworksApiError('identity-unavailable', 'Fireworks did not find the signed-in user for this API key.', { retryable: false })
   }
 
   /** Included-usage windows for one Nexus user (monthly and 5-hour session). */
@@ -412,9 +424,9 @@ export class FireworksClient {
   }
 
   /** Rated billing line items and optional daily buckets for one inclusive-start/exclusive-end range. */
-  async getBillingSummary(accountId, { startTime, endTime }) {
+  async getBillingSummary(accountId, { startTime, endTime, timeoutMs }) {
     const query = new URLSearchParams({ startTime, endTime, granularity: 'DAILY' })
-    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/billing/summary?${query}`)
+    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/billing/summary?${query}`, timeoutMs === undefined ? {} : { timeoutMs })
     if (!Array.isArray(body.lineItems)) throw new FireworksApiError('invalid-response', 'Fireworks returned an invalid billing summary.', { retryable: true })
     return {
       lineItems: body.lineItems,
@@ -423,9 +435,9 @@ export class FireworksClient {
   }
 
   /** Metered serverless usage grouped by model for one inclusive-start/exclusive-end range. */
-  async getBillingUsage(accountId, { startTime, endTime }) {
+  async getBillingUsage(accountId, { startTime, endTime, timeoutMs }) {
     const query = new URLSearchParams({ startTime, endTime, usageType: 'SERVERLESS', groupBy: 'model_name' })
-    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/billingUsage?${query}`)
+    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/billingUsage?${query}`, timeoutMs === undefined ? {} : { timeoutMs })
     if (!Array.isArray(body.serverlessCosts)) throw new FireworksApiError('invalid-response', 'Fireworks returned an invalid usage report.', { retryable: true })
     return {
       serverlessCosts: body.serverlessCosts,

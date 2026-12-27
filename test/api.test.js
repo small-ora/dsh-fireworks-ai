@@ -164,7 +164,7 @@ test('missing fields in response shape are rejected', async () => {
   await assert.rejects(() => client.listAccounts(), (error) => error.code === 'invalid-response')
 })
 
-test('verifyIdentity reads the gateway identity headers without returning the email to callers', async () => {
+test('verifyIdentity reads the gateway identity headers for the Host', async () => {
   const fetchImpl = fakeFetch(() => new Response('', {
     status: 200,
     headers: {
@@ -201,6 +201,8 @@ test('listNexusPlans normalizes active and historical plans', async () => {
   assert.equal(plans[0].state, 'ACTIVE')
   assert.equal(plans[0].overageEnabled, true)
   assert.equal(plans[0].allowModelChoice, true)
+  const unknown = await new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ nexusPlans: [{ tier: 'PRO', state: 'ACTIVE' }] })) }).listNexusPlans('acct')
+  assert.equal(unknown[0].overageEnabled, null)
   assert.equal(plans[0].currentPeriodEndTime, '2027-01-27T00:00:00Z')
 })
 
@@ -216,11 +218,32 @@ test('resolveNexusUser filters by the signed-in email and extracts the user id',
     const parsed = new URL(url)
     assert.equal(parsed.pathname, '/v1/accounts/acct/users')
     assert.equal(parsed.searchParams.get('filter'), 'email="user@example.com"')
-    assert.equal(parsed.searchParams.get('pageSize'), '2')
-    return jsonResponse({ users: [{ name: 'accounts/acct/users/user-123', email: 'user@example.com' }] })
+    assert.equal(parsed.searchParams.get('pageSize'), '50')
+    return jsonResponse({ users: [{ name: 'accounts/acct/users/user-123', email: 'User@Example.com' }] })
   })
   const client = new FireworksClient({ apiKey: KEY, fetchImpl })
   assert.equal(await client.resolveNexusUser('acct', 'user@example.com'), 'user-123')
+})
+
+test('resolveNexusUser never falls back to another member on an email mismatch', async () => {
+  const fetchImpl = fakeFetch(() => jsonResponse({ users: [{ name: 'accounts/acct/users/other', email: 'other@example.com' }] }))
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl })
+  await assert.rejects(() => client.resolveNexusUser('acct', 'user@example.com'), (error) => error.code === 'identity-unavailable' && !error.message.includes('user@example.com'))
+  assert.equal(fetchImpl.calls.length, 1)
+})
+
+test('resolveNexusUser follows pagination until it finds the exact email', async () => {
+  const fetchImpl = fakeFetch((url) => {
+    const parsed = new URL(url)
+    if (parsed.searchParams.get('pageToken') === 'p2') {
+      return jsonResponse({ users: [{ name: 'accounts/acct/users/user-2', email: 'user@example.com' }] })
+    }
+    return jsonResponse({ users: [{ name: 'accounts/acct/users/other', email: 'other@example.com' }], nextPageToken: 'p2' })
+  })
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl })
+  assert.equal(await client.resolveNexusUser('acct', 'user@example.com'), 'user-2')
+  assert.equal(fetchImpl.calls.length, 2)
+  assert.equal(new URL(fetchImpl.calls[1].url).searchParams.get('pageToken'), 'p2')
 })
 
 test('resolveNexusUser reports missing identity or user without leaking the email', async () => {
