@@ -1,0 +1,30 @@
+# Fireworks AI bundle for DeepSeek Harness.
+#
+# `fireworks-llm` is a pi-ai provider row: the built-in `llm-pi-ai` adapter
+# serves its route. The row starts with one model so the route is valid before
+# the first connection; connecting replaces it with the account's full chat
+# catalog. The key itself lives in DSH credentials, never in this file.
+- insert:
+    - id: dsh-fireworks-ai
+      name: dsh-fireworks-ai
+    - id: fireworks-llm
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: fireworks
+        displayName: Fireworks
+        apiKeyEnv: FIREWORKS_API_KEY
+        api: openai-completions
+        baseURL: https://api.fireworks.ai/inference/v1
+        reasoning: high
+        models:
+          - id: accounts/fireworks/models/deepseek-v4p1-flash-1214
+            name: deepseek-v4p1-flash-1214
+            contextWindow: 1048576
+            input:
+              - text
+              - image
+            reasoningEfforts:
+              off:
+              low: low
+              medium: medium
+              high: high
