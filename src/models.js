@@ -70,7 +70,7 @@ export function buildModelCatalog(rawModels) {
     const short = modelShortName(raw.id)
     const router = String(raw.id).includes('/routers/') || raw.kind === 'ROUTER'
     const duplicate = (shortCounts.get(short) ?? 0) > 1
-    const name = duplicate ? `${short}${router ? ' (router)' : ''}` : short
+    const name = duplicate ? (short === 'auto' ? raw.id : `${short}${router ? ' (router)' : ''}`) : short
     return {
       id: raw.id,
       name,

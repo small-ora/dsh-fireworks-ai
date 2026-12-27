@@ -68,6 +68,7 @@ window.__ModuleLoader__.load({
       apiKeyRef: 'Credential reference',
       route: 'Model route',
       routeConfigured: 'Configured ({count} models)',
+      routeConfiguredOne: 'Configured (1 model)',
       routeMissing: 'Not configured yet',
       routeErrorLabel: 'Model route needs attention',
       defaultModel: 'Default model',
@@ -111,6 +112,7 @@ window.__ModuleLoader__.load({
       modelsFailed: 'Could not load models.',
       refreshModels: 'Refresh models',
       modelCount: '{count} chat models',
+      modelCountOne: '1 chat model',
       modelMatches: '{count} matching',
       noModels: 'No chat models were returned.',
       noMatchingModels: 'No models match this search.',
@@ -178,6 +180,7 @@ window.__ModuleLoader__.load({
       apiKeyRef: '凭据引用',
       route: '模型路由',
       routeConfigured: '已配置（{count} 个模型）',
+      routeConfiguredOne: '已配置（1 个模型）',
       routeMissing: '尚未配置',
       routeErrorLabel: '模型路由需要处理',
       defaultModel: '默认模型',
@@ -221,6 +224,7 @@ window.__ModuleLoader__.load({
       modelsFailed: '无法加载模型。',
       refreshModels: '刷新模型',
       modelCount: '{count} 个对话模型',
+      modelCountOne: '1 个对话模型',
       modelMatches: '匹配 {count} 个',
       noModels: '没有返回对话模型。',
       noMatchingModels: '没有匹配该搜索的模型。',
@@ -364,6 +368,14 @@ window.__ModuleLoader__.load({
       return typeof locale === 'string' && locale.length > 0 ? locale : undefined
     }
 
+    function withTimeout(promise, ms, message) {
+      let timer
+      return Promise.race([
+        promise.finally(() => { clearTimeout(timer) }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms) }),
+      ])
+    }
+
     function formatInt(value, locale) {
       const number = Number(value)
       if (!Number.isFinite(number)) return '0'
@@ -389,7 +401,7 @@ window.__ModuleLoader__.load({
       if (!Number.isFinite(number)) return '$0'
       const code = typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : 'USD'
       try {
-        return new Intl.NumberFormat(safeLocale(locale), {
+        return new Intl.NumberFormat(compact ? 'en-US' : safeLocale(locale), {
           style: 'currency', currency: code,
           ...(compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 }),
         }).format(number)
@@ -580,8 +592,9 @@ window.__ModuleLoader__.load({
           setStatus(result.status)
           setStatusError(null)
           setStatusBusy(false)
+          setConnectBusy(false)
           setNotice({ tone: 'success', text: result.defaultSaved ? t('connectedSuccess') : t('connectedNoDefault') })
-          await Promise.allSettled([loadUsage(true), loadModels(true)])
+          void Promise.allSettled([loadUsage(true), loadModels(true)])
         } catch (error) {
           if (!aliveRef.current) return
           setConnectError(errorText(error))
@@ -671,7 +684,9 @@ window.__ModuleLoader__.load({
       const spendPercent = spend?.percent ?? null
       const rpmPercent = rpm?.percent ?? null
       const modelsLoaded = models?.models ?? []
-      const modelCountLabel = query.trim().length > 0 ? t('modelMatches', { count: filteredModels.length }) : t('modelCount', { count: modelsLoaded.length })
+      const modelCountLabel = query.trim().length > 0
+        ? t('modelMatches', { count: filteredModels.length })
+        : modelsLoaded.length === 1 ? t('modelCountOne') : t('modelCount', { count: modelsLoaded.length })
 
       const connectCard = h('section', { className: 'fw-card' },
         h('div', { className: 'fw-card-head' }, h('h3', { className: 'fw-card-title' }, t('connectTitle'))),
@@ -734,7 +749,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('accountId')), h('dd', null, account?.id || status.accountId || '—')),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('accountStatus')), h('dd', null, statusLabel(accountState, t))),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('apiKeyRef')), h('dd', null, h('code', { className: 'fw-code' }, status.apiKeyRef))),
-          h('div', { className: 'fw-kv-row' }, h('dt', null, t('route')), h('dd', null, status.routeConfigured && status.route !== null ? t('routeConfigured', { count: status.route.modelCount }) : t('routeMissing'))),
+          h('div', { className: 'fw-kv-row' }, h('dt', null, t('route')), h('dd', null, status.routeConfigured && status.route !== null ? (status.route.modelCount === 1 ? t('routeConfiguredOne') : t('routeConfigured', { count: status.route.modelCount })) : t('routeMissing'))),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('defaultModel')), h('dd', null, defaultModelLabel))),
         status.routeError === null || status.routeError === undefined ? null : h(Alert, { tone: 'warn' }, `${t('routeErrorLabel')}: ${status.routeError}`),
         accountWarning ? h(Alert, { tone: 'warn' }, t('accountWarning', { state: statusLabel(accountState, t) })) : null)
@@ -964,9 +979,17 @@ window.__ModuleLoader__.load({
           resolveReady()
           scope.effect(() => () => { if (remote === scope.remote.fireworks) remote = null })
         })
+        let sessionRemote = null
+        let resolveSessionReady
+        const sessionReady = new Promise((resolve) => { resolveSessionReady = resolve })
+        ctx.inject(['remote.session'], (scope) => {
+          sessionRemote = scope.remote.session
+          resolveSessionReady()
+          scope.effect(() => () => { if (sessionRemote === scope.remote.session) sessionRemote = null })
+        })
 
         const call = async (method, input) => {
-          await ready
+          await withTimeout(ready, 10_000, 'Fireworks service did not become ready. Reload the page and try again.')
           if (remote === null) throw new Error('Fireworks service is unavailable in this session.')
           const result = input === undefined ? await remote[method]() : await remote[method](input)
           if (!result.ok) throw result.error
@@ -991,8 +1014,9 @@ window.__ModuleLoader__.load({
           }
         }
         const switchSession = async (sessionId, selection) => {
-          const sessions = ctx.remote.session
-          if (sessions === undefined || typeof sessions.selectModel !== 'function') {
+          await withTimeout(sessionReady, 2_000, 'The session model service is unavailable in this client.')
+          const sessions = sessionRemote
+          if (sessions === null || typeof sessions.selectModel !== 'function') {
             throw new Error('This DSH client cannot switch the current session model.')
           }
           const result = await sessions.selectModel({
