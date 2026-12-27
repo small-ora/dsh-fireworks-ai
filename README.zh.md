@@ -127,7 +127,7 @@ Fireworks 可能返回 `CREDIT_DEPLETED`、`MONTHLY_SPEND_LIMIT_EXCEEDED` 等状
 无构建步骤、无运行时 npm 依赖。Host 与浏览器端都是普通 ESM/JS；测试使用 `node:test`。
 
 ```sh
-npm run verify      # 包检查 + 51+ 单元测试
+npm run verify      # 包检查 + 60 个单元测试
 npm test            # 仅单元测试
 npm run check       # manifest、locale、icon、语法、密钥形态扫描
 ```

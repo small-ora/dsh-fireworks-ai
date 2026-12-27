@@ -127,7 +127,7 @@ Fireworks reports states such as `CREDIT_DEPLETED` or `MONTHLY_SPEND_LIMIT_EXCEE
 No build step and no runtime npm dependencies. The Host and browser halves are plain ESM/JS; tests use `node:test`.
 
 ```sh
-npm run verify      # package checks + 51+ unit tests
+npm run verify      # package checks + 60 unit tests
 npm test            # unit tests only
 npm run check       # manifest, locale, icon, syntax, secret-shape checks
 ```

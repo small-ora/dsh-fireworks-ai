@@ -6,6 +6,17 @@
  * provides React and the Cordis client services. All copy lives in the
  * `settings.fireworks` locale namespace; styles use DSH theme tokens only.
  */
+/**
+ * Whether the composer pill should be visible for the current display mode.
+ * Top-level so a small Node test can evaluate this exact function; the browser
+ * uses it directly.
+ */
+function usagePillVisible({ mode = 'auto', connected, providerId, currentProvider }) {
+  if (connected !== true || mode === 'off') return false
+  if (mode === 'always') return true
+  return currentProvider === providerId
+}
+
 window.__ModuleLoader__.load({
   id: 'dsh-fireworks-ai',
   factory(require) {
@@ -892,7 +903,7 @@ window.__ModuleLoader__.load({
       const mode = status?.usageDisplay ?? 'auto'
       const providerId = status?.providerId ?? 'fireworks'
       const currentProvider = modelState?.current?.provider ?? null
-      const visible = status?.connected === true && mode !== 'off' && (mode === 'always' || currentProvider === providerId)
+      const visible = usagePillVisible({ mode, connected: status?.connected === true, providerId, currentProvider })
 
       const loadUsage = useCallback(async () => {
         try {
