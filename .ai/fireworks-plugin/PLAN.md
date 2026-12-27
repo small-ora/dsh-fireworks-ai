@@ -2,7 +2,8 @@
 
 - 关联 SPEC：`.ai/fireworks-plugin/SPEC.md`
 - 级别：L2（理由见 SPEC）
-- `SPEC_BASE` / `SPEC_PATH`：`7682faa6aa0430d1a33b642c473274bf24699104` / `.ai/fireworks-plugin/SPEC.md`
+- 目标环境：DSH `0.3.0-rc.5` + Node `24.24.0`（2026-12-27 用户新指令；原计划 0.2.2-rc.5 已废弃）
+- `SPEC_BASE` / `SPEC_PATH`：`SPEC v2` 提交（见 `recon.md` 更新）/ `.ai/fireworks-plugin/SPEC.md`
 - 分支 / 工作区：`feat/fireworks-plugin` / `/root/1/projects/dsh-fireworks`（`BASE=7682faa`）
 - 基线验证：新仓库，无既有代码；`node --version` = v25.5.0；`git status` 干净。
 - 预计写范围（互不重叠，单写者 Lead）：
@@ -18,11 +19,20 @@
 | 1 | 纯函数 API 层与测试（失败路径先写） | `src/api.js`, `test/api.test.js` | `node --test test/api.test.js` | 401/403/网络/超时/超大响应/正常 JSON 均通过；先红后绿 | `git reset --hard 7682faa` |
 | 2 | 用量与限额归一化 + 测试 | `src/usage.js`, `test/usage.test.js` | `node --test test/usage.test.js` | 正常/部分失败/空数据/配额名称/金额换算通过 | 上一提交 |
 | 3 | 模型目录、route 构建与配置合并 + 测试 | `src/models.js`, `test/models.test.js` | `node --test test/models.test.js` | 过滤 chat、搜索、reasoning 映射、保留既有 route 通过 | 上一提交 |
-| 4 | Host 插件：服务、Remote、凭据、配置编辑 | `index.js`, `src/service.js`, `src/descriptors.js`, `test/plugin.test.js` | `node --test test/plugin.test.js` | 假 ctx 下 status/connect/usage/models/selectModel 行为通过 | 上一提交 |
+| 4 | Host 插件：服务、Remote、凭据、provider row 编辑 | `index.js`, `src/service.js`, `src/descriptors.js`, `src/controller.js`, `test/controller.test.js` | `node --test test/controller.test.js` | 假 ctx 下 status/connect/usage/models/selectModel 行为通过 | 上一提交 |
 | 5 | Client：Settings 页 + usage pill + i18n + 样式 | `client.js`, `locale/*.json`, `icon.svg` | `node --check client.js`; `npm run check` | 模块注册、slot 注册、无密钥渲染；手动浏览器检查 | 上一提交 |
 | 6 | 打包清单、README、CI、检查脚本 | `package.json`, `scripts/check-package.mjs`, `README*`, `.github/workflows/ci.yml` | `npm run verify` | check + tests 全绿 | 上一提交 |
-| 7 | 安装到 web profile，真实 API/GUI 验证，必要时修复 | profile patch (via configEditor/手动配置), `.ai/evidence/**` | `plugin_manager list_bundles`; 浏览器；`curl` API | Fireworks 页显示真实限额/用量；模型选择成功；真实请求成功 | 上一提交 / profile patch 备份 |
+| 6b | 升级前置：安装 Node 24.24.0；在隔离 home 预检 DSH 0.3.0-rc.5 与现有 profile；备份 profile patch/凭据 | systemd units, `/usr/local/lib/dsh-web-run.sh`, staging, `.ai/evidence/upgrade-*` | `node -v`; `dsh --version`; 隔离 `--dump-config`; 隔离 boot | 新版本可启动；profile 兼容性/风险已记录；旧版本可回滚 | 备份文件 |
+| 6c | 切换 DSH 到 0.3.0-rc.5：更新全局安装、systemd PATH/脚本、重启 dsh-web、健康检查 | global Node 24 install, `/root/.config/systemd/user/dsh-web.service`, `/usr/local/lib/dsh-web-run.sh` | `systemctl --user status dsh-web`; `curl` 401; `dsh --version` | 新版本服务健康；旧版本仍在磁盘可回滚 | 旧 DSH 安装 + 旧 Node + 备份 |
+| 7 | 在新版 web profile 安装插件，真实 API/GUI 验证，必要时修复 | profile patch, `.ai/evidence/**`, docs/assets | `plugin_manager list_bundles`; 浏览器；`curl` API；真实请求 | Fireworks 页显示真实限额/用量；模型选择成功；真实请求成功 | 上一提交 / profile patch 备份 |
 | 8 | 独立审查、验收包、GitHub 上传 | `.ai/fireworks-plugin/{REVIEW,ACCEPTANCE}.md`, GitHub repo | fresh reviewer；`gh repo view`；CI | 审查 P0/P1 清零；仓库公开；CI 绿 | 不适用 |
+
+### 升级回滚（AC9）
+
+- 旧运行环境保留：Node `25.5.0` + 全局 DSH `0.2.2-rc.5`（不删除）。
+- 切换前备份：`/root/.dsh/profiles/web/cordis.patch.yml`、`package.json`、`pnpm-lock.yaml`、`/root/.dsh/.credentials.yaml`（权限 600，不进入仓库/日志）。
+- 回滚步骤：把 systemd `dsh-web.service` 的 PATH/脚本指回 Node 25.5.0 与旧 DSH；`systemctl --user daemon-reload && restart dsh-web`；验证 401/页面。
+- 升级日志：`.ai/evidence/upgrade-20261227.log`（脱敏，不含 key/token）。
 
 ## 2. 重分级触发
 
@@ -47,3 +57,4 @@
 | 时间 | 步骤 | 结果 | 偏差 / 原因 |
 | --- | --- | --- | --- |
 | 2026-12-27 17:05 | 1 | 开始 |  |
+| 2026-12-27 17:20 | 1-6 | API/用量/模型/Host/Client/包检查完成；`npm run verify` 86 checks + 51 tests 通过（Node 25 开发机） | 目标改为 DSH 0.3.0-rc.5：使用 `llm-pi-ai/provider` row；新增升级步骤 6b/6c |
