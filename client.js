@@ -900,6 +900,7 @@ window.__ModuleLoader__.load({
       const accountStatusText = statusLabel(accountState, t)
       const defaultSelection = status?.defaultModel ?? null
       const defaultIsFireworks = defaultSelection !== null && defaultSelection.provider === status?.providerId
+        && (models?.models ?? []).some((model) => model.id === defaultSelection.model)
       const defaultModelLabel = defaultSelection === null
         ? t('noDefaultModel')
         : defaultSelection.provider === status?.providerId
