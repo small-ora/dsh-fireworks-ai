@@ -65,12 +65,15 @@ function makeWorld(overrides = {}) {
   }
   const entry = {
     options: {
-      id: 'llm-pi-ai',
-      name: '@deepseek-ai/dsh-llm-pi-ai',
+      id: 'fireworks-llm',
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider',
       config: {
-        providers: {
-          'fireworks-my': { apiKeyEnv: 'FIREWORKS_MY_API_KEY', api: 'openai-completions', models: [{ id: 'old' }] },
-        },
+        provider: 'fireworks',
+        displayName: 'Fireworks',
+        apiKeyEnv: 'FIREWORKS_API_KEY',
+        api: 'openai-completions',
+        baseURL: 'https://api.fireworks.ai/inference/v1',
+        models: [{ id: 'old' }],
         retryPolicy: { mode: 'normal' },
       },
     },
@@ -106,7 +109,7 @@ function makeWorld(overrides = {}) {
 
 test('readConfig defaults and validation', () => {
   assert.deepEqual(readConfig({}), {
-    apiKeyRef: 'FIREWORKS_API_KEY', llmEntryId: 'llm-pi-ai', providerId: 'fireworks',
+    apiKeyRef: 'FIREWORKS_API_KEY', llmEntryId: 'fireworks-llm', providerId: 'fireworks',
     displayName: 'Fireworks', enableReasoning: true, usageDisplay: 'auto', timeoutMs: 15000,
   })
   assert.equal(readConfig({ apiKeyRef: 'FIREWORKS_MY_API_KEY', usageDisplay: 'off', enableReasoning: false }).apiKeyRef, 'FIREWORKS_MY_API_KEY')
@@ -122,7 +125,8 @@ test('status reports an unconnected profile without exposing a key', async () =>
   assert.equal(status.connected, false)
   assert.equal(status.apiKeyConfigured, false)
   assert.equal(status.apiKeyRef, 'FIREWORKS_API_KEY')
-  assert.equal(status.routeConfigured, false)
+  assert.equal(status.routeConfigured, true)
+  assert.equal(status.route.modelCount, 1)
   assert.equal(status.routeError, null)
   assert.equal(JSON.stringify(status).includes(KEY), false)
 })
@@ -148,19 +152,18 @@ test('connect saves the key, merges the route, preserves other routes, and recom
   assert.equal(defaultModel.saves.length, 0)
   assert.deepEqual(credentials.setCalls, [['FIREWORKS_API_KEY', KEY]])
 
-  const providers = entry.options.config.providers
-  assert.deepEqual(Object.keys(providers).sort(), ['fireworks', 'fireworks-my'])
-  assert.equal(providers['fireworks-my'].models[0].id, 'old')
-  assert.equal(providers.fireworks.apiKeyEnv, 'FIREWORKS_API_KEY')
-  assert.equal(providers.fireworks.api, 'openai-completions')
-  assert.equal(providers.fireworks.baseURL, 'https://api.fireworks.ai/inference/v1')
-  assert.equal(providers.fireworks.reasoning, 'high')
-  assert.equal(providers.fireworks.models.length, 3)
-  assert.equal(providers.fireworks.models.some((model) => model.id.includes('embedding')), false)
-  const deepseek = providers.fireworks.models.find((model) => model.id.endsWith('deepseek-v4p1-flash-1214'))
+  const row = entry.options.config
+  assert.equal(row.provider, 'fireworks')
+  assert.equal(row.apiKeyEnv, 'FIREWORKS_API_KEY')
+  assert.equal(row.api, 'openai-completions')
+  assert.equal(row.baseURL, 'https://api.fireworks.ai/inference/v1')
+  assert.equal(row.reasoning, 'high')
+  assert.equal(row.models.length, 3)
+  assert.equal(row.models.some((model) => model.id.includes('embedding')), false)
+  const deepseek = row.models.find((model) => model.id.endsWith('deepseek-v4p1-flash-1214'))
   assert.deepEqual(deepseek.reasoningEfforts, { off: null, low: 'low', medium: 'medium', high: 'high' })
   assert.deepEqual(deepseek.input, ['text', 'image'])
-  assert.equal(entry.options.config.retryPolicy.mode, 'normal')
+  assert.equal(row.retryPolicy.mode, 'normal')
   assert.equal(result.status.connected, true)
   assert.equal(result.status.routeConfigured, true)
   assert.equal(result.status.route.modelCount, 3)
@@ -271,7 +274,7 @@ test('selectModel updates the route and saves the default', async () => {
   assert.equal(result.warning, null)
   assert.equal(defaultModel.selection.model, 'accounts/fireworks/models/deepseek-v4p1-flash-1214')
   assert.equal(defaultModel.selection.provider, 'fireworks')
-  assert.equal(entry.options.config.providers.fireworks.models.length, 3)
+  assert.equal(entry.options.config.models.length, 3)
 })
 
 test('selectModel rejects an unknown or malformed model', async () => {
@@ -326,5 +329,5 @@ test('editor rejection is surfaced and existing config is unchanged', async () =
   const { FireworksController } = await import('../src/controller.js')
   const c = new FireworksController({ ctx, config: readConfig({}), fetchImpl: makeFetch({}), origin: 'https://api.fireworks.ai', now: () => NOW })
   await assert.rejects(() => c.connect({ apiKey: KEY }), (error) => error.code === 'fireworks/route-update-failed' && /overridden by a home patch/.test(error.message))
-  assert.equal(entry.options.config.providers['fireworks-my'].models[0].id, 'old')
+  assert.equal(entry.options.config.models[0].id, 'old')
 })

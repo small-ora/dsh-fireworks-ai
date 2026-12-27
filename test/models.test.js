@@ -114,27 +114,30 @@ test('buildProviderRoute rejects empty models and missing key reference', () => 
   assert.throws(() => buildProviderRoute([{ id: 'x', name: 'x' }], { apiKeyRef: '' }), /credential reference/)
 })
 
-test('mergeProviderRoute preserves existing routes and fields', () => {
+test('mergeProviderRoute preserves unrelated row fields and sets the route key', () => {
   const existing = {
-    providers: {
-      'fireworks-my': { apiKeyEnv: 'FIREWORKS_MY_API_KEY', api: 'openai-completions', models: [{ id: 'old' }] },
-      other: { displayName: 'Other' },
-    },
+    provider: 'fireworks',
+    displayName: 'Old label',
+    apiKeyEnv: 'OLD_KEY',
+    models: [{ id: 'old' }],
     retryPolicy: { mode: 'normal' },
+    customField: 'kept',
   }
-  const merged = mergeProviderRoute(existing, 'fireworks', { displayName: 'Fireworks', models: [] })
-  assert.equal(merged.providers['fireworks-my'].models[0].id, 'old')
-  assert.equal(merged.providers.other.displayName, 'Other')
-  assert.equal(merged.providers.fireworks.displayName, 'Fireworks')
+  const merged = mergeProviderRoute(existing, 'fireworks', { displayName: 'Fireworks', apiKeyEnv: 'NEW_KEY', models: [{ id: 'new' }] })
+  assert.equal(merged.provider, 'fireworks')
+  assert.equal(merged.displayName, 'Fireworks')
+  assert.equal(merged.apiKeyEnv, 'NEW_KEY')
+  assert.deepEqual(merged.models, [{ id: 'new' }])
   assert.deepEqual(merged.retryPolicy, { mode: 'normal' })
-  assert.equal(existing.providers.fireworks, undefined)
+  assert.equal(merged.customField, 'kept')
+  assert.equal(existing.displayName, 'Old label')
   assert.equal(hasProviderRoute(merged, 'fireworks'), true)
   assert.equal(hasProviderRoute(merged, 'missing'), false)
 })
 
-test('mergeProviderRoute rejects malformed existing config', () => {
+test('mergeProviderRoute rejects malformed existing config or another route', () => {
   assert.throws(() => mergeProviderRoute([], 'fireworks', {}), /not a mapping/)
-  assert.throws(() => mergeProviderRoute({ providers: [] }, 'fireworks', {}), /providers configuration/)
+  assert.throws(() => mergeProviderRoute({ provider: 'other', models: [] }, 'fireworks', {}), /configured for route "other"/)
 })
 
 test('normalizeModelId and routeSummary are defensive', () => {
@@ -142,6 +145,7 @@ test('normalizeModelId and routeSummary are defensive', () => {
   assert.equal(normalizeModelId(''), null)
   assert.equal(normalizeModelId('a\nb'), null)
   assert.equal(normalizeModelId(42), null)
-  assert.equal(routeSummary({ providers: { fireworks: { displayName: 'Fireworks', apiKeyEnv: 'KEY', models: [{ id: 'a' }, { id: 'b' }], baseURL: 'x' } } }).modelCount, 2)
+  assert.equal(routeSummary({ provider: 'fireworks', displayName: 'Fireworks', apiKeyEnv: 'KEY', models: [{ id: 'a' }, { id: 'b' }], baseURL: 'x' }).modelCount, 2)
   assert.equal(routeSummary({}, 'fireworks'), null)
+  assert.equal(routeSummary({ provider: 'other', models: [] }, 'fireworks'), null)
 })

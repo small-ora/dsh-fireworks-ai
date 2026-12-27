@@ -9,7 +9,8 @@
 
 export const DEFAULT_CONTEXT_WINDOW = 131_072
 export const DEFAULT_PROVIDER_ID = 'fireworks'
-export const DEFAULT_LLM_ENTRY_ID = 'llm-pi-ai'
+export const DEFAULT_LLM_ENTRY_ID = 'fireworks-llm'
+export const PROVIDER_ROW_NAME = '@deepseek-ai/dsh-llm-pi-ai/provider'
 export const FIREWORKS_API_BASE = 'https://api.fireworks.ai/inference/v1'
 
 /** Offered reasoning efforts for models whose provider family supports Fireworks `reasoning_effort`. */
@@ -148,43 +149,40 @@ export function buildProviderRoute(models, options) {
 }
 
 /**
- * Merge one provider route into an `llm-pi-ai` config while preserving every
- * other route and field. Returns a new object; the input is not mutated.
+ * Merge one provider route into an `@deepseek-ai/dsh-llm-pi-ai/provider` row
+ * config. The row config is flat: the route key lives in `provider`, with the
+ * profile fields beside it. Returns a new object; the input is not mutated.
  */
 export function mergeProviderRoute(existingConfig, providerId, route) {
   if (existingConfig !== null && typeof existingConfig === 'object' && Array.isArray(existingConfig)) {
-    throw new Error('The llm-pi-ai configuration is not a mapping and cannot be updated.')
+    throw new Error('The Fireworks provider row configuration is not a mapping and cannot be updated.')
   }
   const current = existingConfig !== null && typeof existingConfig === 'object' ? existingConfig : {}
-  if (current.providers !== undefined && (current.providers === null || typeof current.providers !== 'object' || Array.isArray(current.providers))) {
-    throw new Error('The llm-pi-ai providers configuration is not a mapping and cannot be updated.')
+  if (current.provider !== undefined && current.provider !== providerId) {
+    throw new Error(`The provider row is configured for route "${String(current.provider)}", not "${providerId}".`)
   }
   return {
     ...current,
-    providers: {
-      ...(current.providers ?? {}),
-      [providerId]: route,
-    },
+    provider: providerId,
+    ...route,
   }
 }
 
-/** Whether the current `llm-pi-ai` config already carries the route. */
+/** Whether a provider row config already carries this route. */
 export function hasProviderRoute(existingConfig, providerId = DEFAULT_PROVIDER_ID) {
   return existingConfig !== null
     && typeof existingConfig === 'object'
-    && existingConfig.providers !== null
-    && typeof existingConfig.providers === 'object'
-    && existingConfig.providers[providerId] !== undefined
+    && existingConfig.provider === providerId
+    && Array.isArray(existingConfig.models)
 }
 
 /** Safe summary of the current route for `status()`; never exposes a key. */
 export function routeSummary(existingConfig, providerId = DEFAULT_PROVIDER_ID) {
-  const route = existingConfig?.providers?.[providerId]
-  if (route === null || typeof route !== 'object') return null
+  if (existingConfig === null || typeof existingConfig !== 'object' || existingConfig.provider !== providerId) return null
   return {
-    displayName: typeof route.displayName === 'string' ? route.displayName : providerId,
-    apiKeyEnv: typeof route.apiKeyEnv === 'string' ? route.apiKeyEnv : '',
-    modelCount: Array.isArray(route.models) ? route.models.length : 0,
-    baseURL: typeof route.baseURL === 'string' ? route.baseURL : '',
+    displayName: typeof existingConfig.displayName === 'string' ? existingConfig.displayName : providerId,
+    apiKeyEnv: typeof existingConfig.apiKeyEnv === 'string' ? existingConfig.apiKeyEnv : '',
+    modelCount: Array.isArray(existingConfig.models) ? existingConfig.models.length : 0,
+    baseURL: typeof existingConfig.baseURL === 'string' ? existingConfig.baseURL : '',
   }
 }

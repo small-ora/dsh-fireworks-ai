@@ -8,7 +8,7 @@
 
 export const DEFAULT_CONFIG = Object.freeze({
   apiKeyRef: 'FIREWORKS_API_KEY',
-  llmEntryId: 'llm-pi-ai',
+  llmEntryId: 'fireworks-llm',
   providerId: 'fireworks',
   displayName: 'Fireworks',
   enableReasoning: true,

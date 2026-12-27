@@ -20,7 +20,7 @@ import {
 
 const USAGE_TTL_MS = 30_000
 const MODELS_TTL_MS = 5 * 60_000
-const LLM_PI_AI_NAME = '@deepseek-ai/dsh-llm-pi-ai'
+const LLM_PI_AI_NAME = '@deepseek-ai/dsh-llm-pi-ai/provider'
 
 /** A user-visible failure owned by this plugin. */
 export class FireworksPluginError extends Error {
@@ -172,7 +172,7 @@ export class FireworksController {
     if (entry === undefined) {
       throw new FireworksPluginError(
         'fireworks/route-unavailable',
-        `No editable ${LLM_PI_AI_NAME} entry was found (expected id "${this.config.llmEntryId}"). Add the built-in pi-ai provider entry to this profile, then retry.`,
+        `No editable ${LLM_PI_AI_NAME} row was found (expected id "${this.config.llmEntryId}"). Enable the Fireworks bundle or add that provider row to this profile, then retry.`,
         { entryId: this.config.llmEntryId },
       )
     }
@@ -341,7 +341,7 @@ export class FireworksController {
     } catch (error) {
       throw new FireworksPluginError(
         'fireworks/route-update-failed',
-        `Could not update the ${LLM_PI_AI_NAME} configuration: ${safeMessage(error)}`,
+        `Could not update the ${LLM_PI_AI_NAME} row: ${safeMessage(error)}`,
         { entryId: this.config.llmEntryId },
         { cause: error },
       )
