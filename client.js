@@ -78,6 +78,7 @@ window.__ModuleLoader__.load({
       refreshing: 'Refreshing…',
       connectedSuccess: 'Fireworks is connected.',
       connectedNoDefault: 'Connected. Fireworks models are available in the model picker; choose one below to make it the default.',
+      connectWarning: 'Connected, but the default model was not saved: {message}',
       keyReplaced: 'The stored key was replaced.',
       accountWarning: 'Fireworks reports account state “{state}”. Inference may be paused until billing or limits are resolved.',
       usageTitle: 'Usage & limits',
@@ -190,6 +191,7 @@ window.__ModuleLoader__.load({
       refreshing: '刷新中…',
       connectedSuccess: 'Fireworks 已连接。',
       connectedNoDefault: '已连接。Fireworks 模型已出现在模型选择器中；在下方选择一个模型即可设为默认。',
+      connectWarning: '已连接，但默认模型未保存：{message}',
       keyReplaced: '已替换保存的 Key。',
       accountWarning: 'Fireworks 报告账号状态为“{state}”。在账单或限额问题解决前，推理可能被暂停。',
       usageTitle: '限额与用量',
@@ -593,7 +595,12 @@ window.__ModuleLoader__.load({
           setStatusError(null)
           setStatusBusy(false)
           setConnectBusy(false)
-          setNotice({ tone: 'success', text: result.defaultSaved ? t('connectedSuccess') : t('connectedNoDefault') })
+          setNotice({
+            tone: result.warning ? 'warn' : 'success',
+            text: result.warning
+              ? t('connectWarning', { message: result.warning })
+              : result.defaultSaved ? t('connectedSuccess') : t('connectedNoDefault'),
+          })
           void Promise.allSettled([loadUsage(true), loadModels(true)])
         } catch (error) {
           if (!aliveRef.current) return
@@ -910,7 +917,9 @@ window.__ModuleLoader__.load({
             if (!cancelled) setStatus(next)
           } catch { /* the Settings page owns the diagnostic */ }
         }
-        const timer = window.setInterval(poll, 30_000)
+        const timer = window.setInterval(() => {
+          if (document.visibilityState === 'visible') void poll()
+        }, 30_000)
         const onVisible = () => { if (document.visibilityState === 'visible') void poll() }
         document.addEventListener('visibilitychange', onVisible)
         return () => {

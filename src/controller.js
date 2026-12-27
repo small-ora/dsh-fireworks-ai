@@ -111,6 +111,7 @@ export class FireworksController {
     this.modelsCache = null
     this.lastAccount = null
     this.lastUsage = null
+    this.activeAccountId = null
   }
 
   get(name) {
@@ -284,6 +285,7 @@ export class FireworksController {
     this.usageCache = null
     this.modelsCache = null
     this.lastAccount = account
+    this.activeAccountId = account.id
 
     try {
       await this.writeRoute(models)
@@ -304,14 +306,19 @@ export class FireworksController {
       providerId: this.config.providerId,
     })
     let defaultSaved = false
+    let warning = null
     if (recommendedModel !== null && (current === null || current.provider === this.config.providerId)) {
       const selection = {
         provider: this.config.providerId,
         model: recommendedModel,
         ...(this.config.enableReasoning && this.reasoningFor(models, recommendedModel) ? { reasoningEffort: 'high' } : {}),
       }
-      await this.saveDefault(selection)
-      defaultSaved = true
+      try {
+        await this.saveDefault(selection)
+        defaultSaved = true
+      } catch (error) {
+        warning = safeMessage(error)
+      }
     }
 
     return {
@@ -320,6 +327,7 @@ export class FireworksController {
       modelCount: models.length,
       recommendedModel,
       defaultSaved,
+      warning,
     }
   }
 
@@ -366,7 +374,8 @@ export class FireworksController {
     if (accounts.length === 0) {
       throw new FireworksPluginError('fireworks/no-accounts', 'This Fireworks API key can see no accounts.', {})
     }
-    const account = accounts[0]
+    const account = accounts.find((row) => row.id === this.activeAccountId) ?? accounts[0]
+    this.activeAccountId = account.id
     const period = utcMonthRange(this.now())
     const quotas = await client.listQuotas(account.id)
     const [summaryResult, usageResult] = await Promise.allSettled([

@@ -8,6 +8,7 @@ import {
   staleView,
   summarizeBilling,
   summarizeTokens,
+  usagePillVisible,
   utcMonthRange,
 } from '../src/usage.js'
 
@@ -130,6 +131,14 @@ test('buildUsageView handles no quota and empty billing without throwing', () =>
   assert.equal(view.tokens.totalTokens, 0)
   assert.deepEqual(view.tokens.models, [])
   assert.match(view.warnings[0], /CREDIT_DEPLETED/)
+})
+
+test('usagePillVisible implements auto, always, and off', () => {
+  assert.equal(usagePillVisible({ connected: true, providerId: 'fireworks', currentProvider: 'fireworks' }), true)
+  assert.equal(usagePillVisible({ connected: true, providerId: 'fireworks', currentProvider: 'other' }), false)
+  assert.equal(usagePillVisible({ mode: 'always', connected: true, providerId: 'fireworks', currentProvider: 'other' }), true)
+  assert.equal(usagePillVisible({ mode: 'off', connected: true, providerId: 'fireworks', currentProvider: 'fireworks' }), false)
+  assert.equal(usagePillVisible({ mode: 'always', connected: false, providerId: 'fireworks', currentProvider: 'fireworks' }), false)
 })
 
 test('findQuota and staleView behave defensively', () => {

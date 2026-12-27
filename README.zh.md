@@ -103,7 +103,7 @@ dsh plugin --profile web add link:/path/to/dsh-fireworks-ai
 - 错误消息会脱敏：token 形态的字符串会被替换，响应体有大小上限，Key 不会进入日志。
 - 浏览器只访问本机 DSH Host；Fireworks 请求从运行 DSH 的机器发出。
 - 插件不会创建账号/Key，不会扣费或修改限额，只读取账号、配额与账单接口。
-- 移除 bundle 会移除其 provider row；已保存的凭据保留，由你在 DSH 中管理。
+- 移除 bundle 会移除插件包与其 bundle 行。连接成功后，DSH 还会在 `cordis.patch.yml` 中保留一条 `fireworks-llm` provider row 的 profile 覆盖；如果要停止提供 Fireworks 路由，请手动删除该覆盖（或该行）。已保存的凭据保留，由你在 DSH 中管理。
 
 ## 常见问题
 
@@ -152,6 +152,7 @@ npm run check       # manifest、locale、icon、语法、密钥形态扫描
 - 不支持代理/SOCKS；请求走 Host 直连网络。
 - 不创建/删除/轮换 API Key，不修改账单或限额。
 - 推理强度映射是启发式的：Fireworks 模型列表没有推理能力标记，已知模型族会提供 `off/low/medium/high`，其它模型不声明；可设 `enableReasoning: false` 完全关闭。
+- 移除 bundle 不会自动删除连接后写入的 `fireworks-llm` profile 覆盖；见上方安全说明。
 - 只列出对话模型；embedding、rerank、音频、图像生成不在范围。
 - 账单与 token 为 UTC 当月累计，可能滞后于实时流量。
 

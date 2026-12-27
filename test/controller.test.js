@@ -25,7 +25,7 @@ function makeFetch(options = {}) {
     calls.push(parsed)
     if (parsed.pathname === '/v1/accounts') {
       if (options.accountsStatus) return jsonResponse({ error: 'nope' }, options.accountsStatus)
-      return jsonResponse({ accounts: [{ name: 'accounts/acct', displayName: 'Test', state: 'READY', suspendState: 'UNSUSPENDED', ratelimitTier: 1 }] })
+      return jsonResponse({ accounts: options.accounts ?? [{ name: 'accounts/acct', displayName: 'Test', state: 'READY', suspendState: 'UNSUSPENDED', ratelimitTier: 1 }] })
     }
     if (parsed.pathname === '/inference/v1/models') {
       if (options.modelsStatus) return jsonResponse({ error: 'nope' }, options.modelsStatus)
@@ -185,6 +185,60 @@ test('connect saves the default when the current default is absent or already Fi
 test('connect with no key reports not-connected', async () => {
   const { controller } = makeWorld({ key: null })
   await assert.rejects(() => controller.connect({}), (error) => error instanceof FireworksPluginError && error.code === 'fireworks/not-connected')
+})
+
+test('connect selects an account and usage reads that same account', async () => {
+  const accounts = [
+    { name: 'accounts/one', displayName: 'One', state: 'READY', suspendState: 'UNSUSPENDED', ratelimitTier: 1 },
+    { name: 'accounts/two', displayName: 'Two', state: 'READY', suspendState: 'UNSUSPENDED', ratelimitTier: 1 },
+  ]
+  const { controller, fetchImpl } = makeWorld({ fetch: { accounts } })
+  const result = await controller.connect({ apiKey: KEY, accountId: 'two' })
+  assert.equal(result.account.id, 'two')
+  const view = await controller.usage()
+  assert.equal(view.account.id, 'two')
+  const quotaCall = fetchImpl.calls.find((url) => url.pathname.endsWith('/quotas'))
+  assert.match(quotaCall.pathname, /\/accounts\/two\/quotas$/)
+})
+
+test('connect reports a default-save failure as a warning while keeping the key and route', async () => {
+  const { controller, credentials, entry } = makeWorld({
+    defaultModel: null,
+    defaultModelService: {
+      currentSelection: () => null,
+      async saveSelection() { throw new Error('disk full') },
+    },
+  })
+  const result = await controller.connect({ apiKey: KEY })
+  assert.equal(result.status.connected, true)
+  assert.equal(result.defaultSaved, false)
+  assert.match(result.warning, /disk full/)
+  assert.equal(credentials.setCalls.length, 1)
+  assert.equal(entry.options.config.models.length, 3)
+})
+
+test('connect and selectModel leave the existing llm-pi-ai dictionary untouched', async () => {
+  const providerEntry = {
+    options: {
+      id: 'fireworks-llm',
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider',
+      config: { provider: 'fireworks', displayName: 'Fireworks', apiKeyEnv: 'FIREWORKS_API_KEY', api: 'openai-completions', baseURL: 'https://api.fireworks.ai/inference/v1', models: [{ id: 'old' }] },
+    },
+  }
+  const dictionaryEntry = {
+    options: {
+      id: 'llm-pi-ai',
+      name: '@deepseek-ai/dsh-llm-pi-ai',
+      config: { providers: { 'fireworks-my': { apiKeyEnv: 'FIREWORKS_MY_API_KEY', models: [{ id: 'legacy' }] } }, retryPolicy: { mode: 'normal' } },
+    },
+  }
+  const snapshot = structuredClone(dictionaryEntry.options.config)
+  const { controller, editor } = makeWorld({ entries: [dictionaryEntry, providerEntry] })
+  await controller.connect({ apiKey: KEY })
+  await controller.selectModel({ modelId: 'accounts/fireworks/models/demo' })
+  assert.deepEqual(dictionaryEntry.options.config, snapshot)
+  assert.equal(providerEntry.options.config.models.length, 3)
+  assert.equal(editor.edits, 2)
 })
 
 test('connect can verify an already stored key without resending it', async () => {

@@ -225,6 +225,13 @@ export function buildUsageView(input) {
   }
 }
 
+/** Whether the composer pill should be visible for the current display mode. */
+export function usagePillVisible({ mode = 'auto', connected, providerId, currentProvider }) {
+  if (connected !== true || mode === 'off') return false
+  if (mode === 'always') return true
+  return currentProvider === providerId
+}
+
 /**
  * Combine a fresh view with a previous one when a refresh fails.
  * The caller decides whether the failure is retryable and whether the old

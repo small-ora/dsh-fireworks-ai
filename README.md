@@ -103,7 +103,7 @@ The plugin row accepts these fields in `cordis.patch.yml`:
 - Error messages are sanitized: token-shaped strings are redacted, response bodies are bounded, and the key is never included in logs.
 - The browser talks only to the local DSH Host. Fireworks requests originate from the machine running DSH.
 - The plugin creates no accounts, keys, charges, or quota changes. It only reads account, quota, and billing endpoints.
-- Removing the bundle removes its provider row; the stored credential is left for you to manage through DSH.
+- Removing the bundle removes the plugin package and its bundle rows. After a connection, DSH also keeps a profile override for the `fireworks-llm` provider row in `cordis.patch.yml`; remove that override (or the row) if you want to stop serving the Fireworks route. The stored credential is left for you to manage through DSH.
 
 ## Troubleshooting
 
@@ -152,6 +152,7 @@ Layout:
 - No proxy/SOCKS support; requests use the Host's direct network path.
 - No API-key creation, deletion, rotation, billing, or quota changes.
 - Reasoning effort mapping is heuristic: Fireworks does not expose a reasoning capability flag in its model listing, so known model families receive `off/low/medium/high`; other models remain non-reasoning. Set `enableReasoning: false` to disable the mapping entirely.
+- Removing the bundle does not automatically delete the `fireworks-llm` profile override written after connecting; see the security note above.
 - Only chat models are listed; embedding, rerank, audio, and image-generation endpoints are out of scope.
 - Billing and token figures are UTC-month-to-date and may lag live traffic.
 
