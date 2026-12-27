@@ -173,6 +173,7 @@ Layout:
 - No proxy/SOCKS support; requests use the Host's direct network path.
 - No API-key creation, deletion, rotation, billing, or quota changes.
 - Reasoning effort mapping is heuristic: Fireworks does not expose a reasoning capability flag in its model listing, so known model families receive `off/low/medium/high`; other models remain non-reasoning. Set `enableReasoning: false` to disable the mapping entirely.
+- The composer limits strip lives in `conversation.composer.dock`, which DSH renders once the conversation has a composer bar (after the first message). A brand-new hero composer shows only the pill until then.
 - Removing the bundle does not automatically delete the `fireworks-llm` profile override written after connecting; see the security note above.
 - Only chat models are listed; embedding, rerank, audio, and image-generation endpoints are out of scope.
 - Billing and token figures are UTC-month-to-date and may lag live traffic.

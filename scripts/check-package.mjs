@@ -94,6 +94,7 @@ check('client no innerHTML', !/dangerouslySetInnerHTML|\.innerHTML\s*=/.test(cli
 check('client no eval', !/\beval\s*\(|new Function\s*\(/.test(client))
 check('client uses settings section', client.includes("ctx.slots.inject('settings.section'"))
 check('client uses usage pill slot', client.includes("conversation.input.right"))
+check('client uses composer dock slot', client.includes("conversation.composer.dock"))
 
 const descriptors = fireworksDescriptors
 check('descriptor count', descriptors.length === 6, String(descriptors.length))

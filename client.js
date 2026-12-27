@@ -477,6 +477,7 @@ window.__ModuleLoader__.load({
 .fw-strip.is-stale{color:var(--dsw-alias-state-warn-label)}
 .fw-strip-title{display:inline-flex;align-items:center;gap:5px;flex:none;font-weight:500;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .fw-strip.is-stale .fw-strip-title{color:var(--dsw-alias-state-warn-label)}
+.fw-strip-stale{color:var(--dsw-alias-state-warn-label);font-weight:400}
 .fw-strip-metrics{display:flex;align-items:center;gap:14px;flex:1;min-width:0;flex-wrap:wrap}
 .fw-strip-metric{display:flex;flex-direction:column;gap:3px;min-width:120px;flex:1}
 .fw-strip-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
@@ -1072,7 +1073,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'fw-metric-label' }, t('planSession')),
             h('div', { className: 'fw-metric-value' }, session === null ? '—' : formatPercent(session.usedPercent)),
             h('div', { className: 'fw-metric-sub' }, session === null
-              ? t('planNoSession')
+              ? (subscription.usageAvailable === false ? t('planUsageUnavailable') : t('planNoSession'))
               : t('planResets', { time: formatTime(session.endTime, locale) })),
             session === null ? null : meterBar(session.usedPercent, t('planSession'))),
           h('div', { className: 'fw-metric is-wide' },
@@ -1189,84 +1190,126 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function useUsageSnapshot(api, directory) {
-      const [status, setStatus] = useState(null)
-      const [data, setData] = useState(null)
-      const [stale, setStale] = useState(false)
-      const dataRef = useRef(null)
-      const aliveRef = useRef(true)
-      const subscribe = useCallback((listener) => directory === null ? () => {} : directory.subscribe(listener), [directory])
-      const getSnapshot = useCallback(() => directory === null ? null : directory.getSnapshot(), [directory])
-      const modelState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+    const usageStores = new WeakMap()
 
-      useEffect(() => {
-        aliveRef.current = true
-        let cancelled = false
-        void (async () => {
-          try {
-            const next = await api.status()
-            if (!cancelled) setStatus(next)
-          } catch { /* the Settings page owns the diagnostic */ }
-        })()
-        return () => {
-          cancelled = true
-          aliveRef.current = false
-        }
-      }, [api])
+    function getUsageStore(api, directory) {
+      const key = directory ?? api
+      const existing = usageStores.get(key)
+      if (existing !== undefined && existing.api === api) return existing
+      const store = createUsageStore(api, directory)
+      usageStores.set(key, store)
+      return store
+    }
 
-      const mode = status?.usageDisplay ?? 'auto'
-      const providerId = status?.providerId ?? 'fireworks'
-      const currentProvider = modelState?.current?.provider ?? status?.defaultModel?.provider ?? null
-      const visible = usagePillVisible({ mode, connected: status?.connected === true, providerId, currentProvider })
-
-      const loadUsage = useCallback(async () => {
+    function createUsageStore(api, directory) {
+      let status = null
+      let data = null
+      let stale = false
+      let modelState = null
+      let started = 0
+      let statusTimer = null
+      let usageTimer = null
+      let statusPolling = false
+      let usagePolling = false
+      let unsubscribeDirectory = null
+      const listeners = new Set()
+      let snapshot = { data: null, stale: false, visible: false, status: null }
+      const publish = () => {
+        const nextVisible = usagePillVisible({
+          mode: status?.usageDisplay ?? 'auto',
+          connected: status?.connected === true,
+          providerId: status?.providerId ?? 'fireworks',
+          currentProvider: modelState?.current?.provider ?? null,
+        })
+        const next = { data, stale, visible: nextVisible, status }
+        if (next.data === snapshot.data && next.stale === snapshot.stale && next.visible === snapshot.visible && next.status === snapshot.status) return
+        snapshot = next
+        for (const listener of listeners) listener()
+      }
+      const loadUsage = async () => {
+        if (usagePolling || !snapshot.visible) return
+        usagePolling = true
         try {
           const next = await api.usage({ refresh: false })
-          if (!aliveRef.current) return
-          dataRef.current = next
-          setData(next)
-          setStale(false)
+          data = next
+          stale = false
+          publish()
         } catch {
-          if (!aliveRef.current) return
-          if (dataRef.current !== null) setStale(true)
+          if (data !== null) {
+            stale = true
+            publish()
+          }
+        } finally {
+          usagePolling = false
         }
-      }, [api])
-
-      useEffect(() => {
-        let cancelled = false
-        const poll = async () => {
-          try {
-            const next = await api.status()
-            if (!cancelled) setStatus(next)
-          } catch { /* the Settings page owns the diagnostic */ }
+      }
+      const loadStatus = async () => {
+        if (statusPolling) return
+        statusPolling = true
+        try {
+          const next = await api.status()
+          status = next
+          publish()
+          if (snapshot.visible && data === null) void loadUsage()
+        } catch { /* the Settings page owns the diagnostic */ } finally {
+          statusPolling = false
         }
-        const timer = window.setInterval(() => {
-          if (document.visibilityState === 'visible') void poll()
+      }
+      const onVisible = () => {
+        if (document.visibilityState !== 'visible') return
+        void loadStatus()
+        if (snapshot.visible) void loadUsage()
+      }
+      const start = () => {
+        started += 1
+        if (started > 1) return
+        if (unsubscribeDirectory === null && directory !== null) {
+          unsubscribeDirectory = directory.subscribe(() => {
+            modelState = directory.getSnapshot()
+            publish()
+            if (snapshot.visible) void loadUsage()
+          })
+        }
+        modelState = directory?.getSnapshot?.() ?? null
+        publish()
+        void loadStatus()
+        if (snapshot.visible) void loadUsage()
+        statusTimer = window.setInterval(() => {
+          if (document.visibilityState === 'visible') void loadStatus()
         }, 30_000)
-        const onVisible = () => { if (document.visibilityState === 'visible') void poll() }
-        document.addEventListener('visibilitychange', onVisible)
-        return () => {
-          cancelled = true
-          window.clearInterval(timer)
-          document.removeEventListener('visibilitychange', onVisible)
-        }
-      }, [api])
-
-      useEffect(() => {
-        if (!visible) return undefined
-        void loadUsage()
-        const refresh = () => {
+        usageTimer = window.setInterval(() => {
           if (document.visibilityState === 'visible') void loadUsage()
-        }
-        const timer = window.setInterval(refresh, 60_000)
-        document.addEventListener('visibilitychange', refresh)
-        return () => {
-          window.clearInterval(timer)
-          document.removeEventListener('visibilitychange', refresh)
-        }
-      }, [visible, loadUsage])
+        }, 60_000)
+        document.addEventListener('visibilitychange', onVisible)
+      }
+      const stop = () => {
+        started -= 1
+        if (started > 0) return
+        if (statusTimer !== null) { window.clearInterval(statusTimer); statusTimer = null }
+        if (usageTimer !== null) { window.clearInterval(usageTimer); usageTimer = null }
+        if (unsubscribeDirectory !== null) { unsubscribeDirectory(); unsubscribeDirectory = null }
+        document.removeEventListener('visibilitychange', onVisible)
+      }
+      return {
+        api,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => { listeners.delete(listener) }
+        },
+        getSnapshot() { return snapshot },
+        start,
+        stop,
+      }
+    }
 
-      return { data, stale, visible }
+    function useUsageSnapshot(api, directory) {
+      const store = getUsageStore(api, directory)
+      const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+      useEffect(() => {
+        store.start()
+        return () => { store.stop() }
+      }, [store])
+      return snapshot
     }
 
     function UsagePill(props) {
@@ -1282,7 +1325,7 @@ window.__ModuleLoader__.load({
           ? t('pillPlanUnavailable')
           : t('pillPlanMonthly', { tier: subscription.tierLabel, percent: formatPercent(monthly.usedPercent) })
         const sessionText = session === null
-          ? t('pillPlanNoSession')
+          ? (subscription.usageAvailable === false ? t('pillPlanUnavailable') : t('pillPlanNoSession'))
           : t('pillPlanSession', { percent: formatPercent(session.usedPercent) })
         let title
         if (monthly === null) {
@@ -1358,7 +1401,9 @@ window.__ModuleLoader__.load({
         metrics.push({
           key: 'session', label: t('stripSession'),
           value: session === null ? '—' : formatPercent(session.usedPercent),
-          sub: session === null ? t('planNoSession') : t('stripResets', { time: formatResetTime(session.endTime, locale) }),
+          sub: session === null
+            ? (subscription.usageAvailable === false ? t('planUsageUnavailable') : t('planNoSession'))
+            : t('stripResets', { time: formatResetTime(session.endTime, locale) }),
           percent: session === null ? null : session.usedPercent,
         })
       } else {
@@ -1385,7 +1430,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         className: `fw-strip${stale ? ' is-stale' : ''}`, role: 'group', 'aria-label': t('stripLabel'), title,
       },
-      h('div', { className: 'fw-strip-title' }, h(FlameIcon, { size: 13 }), h('span', null, label)),
+      h('div', { className: 'fw-strip-title' }, h(FlameIcon, { size: 13 }), h('span', null, label), stale ? h('span', { className: 'fw-strip-stale' }, `· ${t('pillStale')}`) : null),
       h('div', { className: 'fw-strip-metrics' },
         metrics.map((metric) => h('div', { key: metric.key, className: 'fw-strip-metric' },
           h('div', { className: 'fw-strip-line' },

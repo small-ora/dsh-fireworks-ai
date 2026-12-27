@@ -173,6 +173,7 @@ npm run check       # manifest、locale、icon、语法、密钥形态扫描
 - 不支持代理/SOCKS；请求走 Host 直连网络。
 - 不创建/删除/轮换 API Key，不修改账单或限额。
 - 推理强度映射是启发式的：Fireworks 模型列表没有推理能力标记，已知模型族会提供 `off/low/medium/high`，其它模型不声明；可设 `enableReasoning: false` 完全关闭。
+- 对话框下方限额条位于 `conversation.composer.dock`，DSH 在对话出现 composer bar 后（首条消息后）才渲染；全新 hero 输入框阶段只显示输入框右侧 pill。
 - 移除 bundle 不会自动删除连接后写入的 `fireworks-llm` profile 覆盖；见上方安全说明。
 - 只列出对话模型；embedding、rerank、音频、图像生成不在范围。
 - 账单与 token 为 UTC 当月累计，可能滞后于实时流量。
