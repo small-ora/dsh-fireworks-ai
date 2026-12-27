@@ -22,6 +22,25 @@ function usagePillVisible({ mode = 'auto', connected, providerId, currentProvide
   return isFireworksProvider(currentProvider, providerId)
 }
 
+/**
+ * Place the limits popover above the quota indicator, flipping below when
+ * there is not enough room. Top-level so a Node test can exercise the exact
+ * geometry without a DOM; the browser calls it directly.
+ */
+function popoverPlacement(anchor, viewport) {
+  const margin = 12
+  const gap = 8
+  const width = Math.max(0, Math.min(340, viewport.width - margin * 2))
+  const left = Math.max(margin, Math.min(viewport.width - width - margin, anchor.left + anchor.width / 2 - width / 2))
+  const spaceAbove = anchor.top - margin
+  const spaceBelow = viewport.height - anchor.bottom - margin
+  const below = spaceAbove < 240 && spaceBelow > spaceAbove
+  const maxHeight = Math.max(0, Math.min(520, below ? spaceBelow : spaceAbove))
+  return below
+    ? { left, top: anchor.bottom + gap, width, maxHeight }
+    : { left, bottom: viewport.height - anchor.top + gap, width, maxHeight }
+}
+
 window.__ModuleLoader__.load({
   id: 'dsh-fireworks-ai',
   factory(require) {
@@ -1313,19 +1332,20 @@ window.__ModuleLoader__.load({
       const [position, setPosition] = useState(null)
       const panelRef = useRef(null)
 
+      const focusedRef = useRef(false)
       useEffect(() => {
         const place = () => {
           const anchor = anchorRef.current
           if (anchor === null) return
           const rect = anchor.getBoundingClientRect()
-          const width = Math.min(340, Math.max(260, window.innerWidth - 24))
-          const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + rect.width / 2 - width / 2))
-          const spaceAbove = rect.top - 12
-          const spaceBelow = window.innerHeight - rect.bottom - 12
-          const placeBelow = spaceAbove < 240 && spaceBelow > spaceAbove
-          const maxHeight = Math.max(160, Math.min(520, placeBelow ? spaceBelow : spaceAbove))
-          if (placeBelow) setPosition({ left, top: rect.bottom + 8, width, maxHeight })
-          else setPosition({ left, bottom: window.innerHeight - rect.top + 8, width, maxHeight })
+          const next = popoverPlacement(
+            { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height },
+            { width: window.innerWidth, height: window.innerHeight },
+          )
+          setPosition((previous) => {
+            if (previous !== null && previous.left === next.left && previous.width === next.width && previous.maxHeight === next.maxHeight && previous.top === next.top && previous.bottom === next.bottom) return previous
+            return next
+          })
         }
         place()
         window.addEventListener('resize', place)
@@ -1337,19 +1357,25 @@ window.__ModuleLoader__.load({
       }, [anchorRef])
 
       useEffect(() => {
-        if (position !== null) panelRef.current?.focus({ preventScroll: true })
+        if (position !== null && !focusedRef.current) {
+          focusedRef.current = true
+          panelRef.current?.focus({ preventScroll: true })
+        }
       }, [position])
 
       useEffect(() => {
+        const restoreFocus = () => { anchorRef.current?.focus?.({ preventScroll: true }) }
         const onPointerDown = (event) => {
           if (panelRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return
+          const focusWasInside = panelRef.current?.contains(document.activeElement) === true
           onClose()
+          if (focusWasInside) restoreFocus()
         }
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return
           event.preventDefault()
           onClose()
-          anchorRef.current?.focus?.({ preventScroll: true })
+          restoreFocus()
         }
         document.addEventListener('pointerdown', onPointerDown, true)
         document.addEventListener('keydown', onKeyDown)
@@ -1359,6 +1385,30 @@ window.__ModuleLoader__.load({
         }
       }, [anchorRef, onClose])
 
+      const onPanelKeyDown = (event) => {
+        if (event.key !== 'Tab') return
+        const panel = panelRef.current
+        if (panel === null) return
+        const focusables = [...panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((node) => !node.disabled)
+        if (focusables.length === 0) {
+          event.preventDefault()
+          return
+        }
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const active = document.activeElement
+        if (active === panel) {
+          event.preventDefault()
+          ;(event.shiftKey ? last : first).focus()
+        } else if (event.shiftKey && active === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+
       const body = []
       if (stale) body.push(h(Alert, { key: 'stale', tone: 'warn' }, t('popoverStale')))
       if (subscription !== null) {
@@ -1366,22 +1416,24 @@ window.__ModuleLoader__.load({
         const session = subscription.session
         const usageUnavailable = subscription.usageAvailable === false
         if (usageUnavailable) body.push(h(Alert, { key: 'unavailable', tone: 'warn' }, t('planUsageUnavailable')))
+        const monthlySub = monthly === null
+          ? (usageUnavailable ? null : t('planUsageUnavailable'))
+          : `${t('planRemaining', { percent: formatPercent(monthly.remainingPercent) })} · ${t('planResets', { time: formatTime(monthly.endTime, locale) })}`
+        const sessionSub = session === null
+          ? (usageUnavailable ? null : t('planNoSession'))
+          : t('planResets', { time: formatTime(session.endTime, locale) })
         body.push(h('div', { key: 'monthly', className: 'fw-pop-metric' },
           h('div', { className: 'fw-pop-metric-head' },
             h('span', { className: 'fw-pop-metric-label' }, t('popoverMonthly')),
             h('strong', { className: 'fw-pop-metric-value' }, monthly === null ? '—' : formatPercent(monthly.usedPercent))),
           monthly === null ? null : meterBar(monthly.usedPercent, t('popoverMonthly')),
-          h('div', { className: 'fw-pop-metric-sub' }, monthly === null
-            ? t('planUsageUnavailable')
-            : `${t('planRemaining', { percent: formatPercent(monthly.remainingPercent) })} · ${t('planResets', { time: formatTime(monthly.endTime, locale) })}`)))
+          monthlySub === null ? null : h('div', { className: 'fw-pop-metric-sub' }, monthlySub)))
         body.push(h('div', { key: 'session', className: 'fw-pop-metric' },
           h('div', { className: 'fw-pop-metric-head' },
             h('span', { className: 'fw-pop-metric-label' }, t('popoverSession')),
             h('strong', { className: 'fw-pop-metric-value' }, session === null ? '—' : formatPercent(session.usedPercent))),
           session === null ? null : meterBar(session.usedPercent, t('popoverSession')),
-          h('div', { className: 'fw-pop-metric-sub' }, session === null
-            ? (usageUnavailable ? t('planUsageUnavailable') : t('planNoSession'))
-            : t('planResets', { time: formatTime(session.endTime, locale) }))))
+          sessionSub === null ? null : h('div', { className: 'fw-pop-metric-sub' }, sessionSub)))
         body.push(h('div', { key: 'plan', className: 'fw-pop-kv' },
           h('div', { className: 'fw-pop-row' },
             h('span', { className: 'fw-pop-row-label' }, t('planStateLabel')),
@@ -1426,6 +1478,7 @@ window.__ModuleLoader__.load({
       const panel = h('div', {
         ref: panelRef, id: panelId, role: 'dialog', 'aria-label': t('popoverTitle'), tabIndex: -1,
         className: 'fw-pop',
+        onKeyDown: onPanelKeyDown,
         style: position === null
           ? { position: 'fixed', left: 0, top: 0, visibility: 'hidden' }
           : { position: 'fixed', left: position.left, ...(position.top === undefined ? { bottom: position.bottom } : { top: position.top }), width: position.width, maxHeight: position.maxHeight, zIndex: 1300 },
@@ -1434,7 +1487,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'fw-pop-brand' }, h(FlameIcon, { size: 16 }), h('strong', null, t('popoverTitle'))),
         h('div', { className: 'fw-pop-head-right' },
           subscription === null ? null : h('span', { className: 'fw-tag is-default' }, `Nexus ${subscription.tierLabel}`),
-          h('button', { type: 'button', className: 'fw-pop-close', 'aria-label': t('popoverClose'), onClick: onClose }, '×'))),
+          h('button', { type: 'button', className: 'fw-pop-close', 'aria-label': t('popoverClose'), onClick: () => { onClose(); anchorRef.current?.focus?.({ preventScroll: true }) } }, '×'))),
       body)
       if (typeof document !== 'undefined' && ReactDOM !== null && typeof ReactDOM.createPortal === 'function') {
         return ReactDOM.createPortal(panel, document.body)
@@ -1455,7 +1508,7 @@ window.__ModuleLoader__.load({
       }, [visible])
       if (!visible || data === null) return null
       const subscription = data.subscription ?? null
-      let pillLabel
+      let pillAriaLabel
       let pillTitle
       const children = []
       if (subscription !== null) {
@@ -1490,7 +1543,7 @@ window.__ModuleLoader__.load({
             time: formatTime(data.fetchedAt, locale),
           })
         }
-        pillLabel = t('pillPlanLabel')
+        pillAriaLabel = `${t('pillPlanLabel')}: ${[monthlyText, sessionText].filter(Boolean).join(' · ')}${stale ? ` · ${t('pillStale')}` : ''}`
         children.push(h('span', { key: 'monthly', className: 'fw-pill-text' }, monthlyText))
         if (sessionText !== null) {
           children.push(h('span', { key: 'sep', className: 'fw-pill-sep', 'aria-hidden': true }, '·'))
@@ -1508,7 +1561,7 @@ window.__ModuleLoader__.load({
           tokens: formatInt(data.tokens?.totalTokens ?? 0, locale),
           time: formatTime(data.fetchedAt, locale),
         })
-        pillLabel = t('pillLabel')
+        pillAriaLabel = `${t('pillLabel')}: ${spendText} · ${tokenText}${stale ? ` · ${t('pillStale')}` : ''}`
         children.push(h('span', { key: 'spend', className: 'fw-pill-text' }, spendText))
         children.push(h('span', { key: 'sep', className: 'fw-pill-sep', 'aria-hidden': true }, '·'))
         children.push(h('span', { key: 'tokens', className: 'fw-pill-text' }, tokenText))
@@ -1518,7 +1571,7 @@ window.__ModuleLoader__.load({
         type: 'button', ref: triggerRef,
         className: `fw-pill fw-pill-trigger${stale ? ' is-stale' : ''}`,
         'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? panelId : undefined,
-        'aria-label': pillLabel, title: pillTitle,
+        'aria-label': pillAriaLabel, title: pillTitle,
         onClick: () => setOpen((value) => !value),
       },
       h(FlameIcon, { size: 14 }),
