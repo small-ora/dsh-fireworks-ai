@@ -5,10 +5,12 @@ import {
   buildModelCatalog,
   buildProviderRoute,
   chooseDefaultModel,
+  enabledModelIdsFromRow,
   hasProviderRoute,
   isChatModel,
   mergeProviderRoute,
   modelShortName,
+  normalizeEnabledModelList,
   normalizeModelId,
   routeSummary,
   supportsReasoning,
@@ -148,4 +150,44 @@ test('normalizeModelId and routeSummary are defensive', () => {
   assert.equal(routeSummary({ provider: 'fireworks', displayName: 'Fireworks', apiKeyEnv: 'KEY', models: [{ id: 'a' }, { id: 'b' }], baseURL: 'x' }).modelCount, 2)
   assert.equal(routeSummary({}, 'fireworks'), null)
   assert.equal(routeSummary({ provider: 'other', models: [] }, 'fireworks'), null)
+})
+
+test('normalizeEnabledModelList validates and deduplicates the allowlist', () => {
+  assert.deepEqual(normalizeEnabledModelList(['a', 'b', 'a']), ['a', 'b'])
+  assert.equal(normalizeEnabledModelList([]), null)
+  assert.equal(normalizeEnabledModelList(['']), null)
+  assert.equal(normalizeEnabledModelList(['a', 1]), null)
+  assert.equal(normalizeEnabledModelList('a'), null)
+  assert.equal(normalizeEnabledModelList(Array.from({ length: 501 }, (_, index) => `m${index}`)), null)
+})
+
+test('enabledModelIdsFromRow prefers the explicit allowlist, then route models, then the catalog', () => {
+  const catalog = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.deepEqual(enabledModelIdsFromRow({ enabledModels: ['c', 'a'], models: [{ id: 'b' }] }, catalog), ['a', 'c'])
+  assert.deepEqual(enabledModelIdsFromRow({ models: [{ id: 'b' }, { id: 'missing' }] }, catalog), ['b'])
+  assert.deepEqual(enabledModelIdsFromRow({ enabledModels: ['missing'] }, catalog), ['a', 'b', 'c'])
+  assert.deepEqual(enabledModelIdsFromRow(undefined, catalog), ['a', 'b', 'c'])
+  assert.deepEqual(enabledModelIdsFromRow({ enabledModels: [] }, catalog), ['a', 'b', 'c'])
+})
+
+test('buildProviderRoute filters to enabled models and records the allowlist', () => {
+  const models = buildModelCatalog([
+    raw({ id: 'accounts/fireworks/models/a' }),
+    raw({ id: 'accounts/fireworks/models/b' }),
+  ])
+  const { route } = buildProviderRoute(models, { apiKeyRef: 'KEY', enabledModelIds: ['accounts/fireworks/models/b'] })
+  assert.deepEqual(route.models.map((model) => model.id), ['accounts/fireworks/models/b'])
+  assert.deepEqual(route.enabledModels, ['accounts/fireworks/models/b'])
+  assert.throws(() => buildProviderRoute(models, { apiKeyRef: 'KEY', enabledModelIds: ['missing'] }), /must remain enabled/)
+  const all = buildProviderRoute(models, { apiKeyRef: 'KEY' }).route
+  assert.equal(all.enabledModels, undefined)
+})
+
+test('mergeProviderRoute replaces or removes the allowlist with the route', () => {
+  const existing = { provider: 'fireworks', enabledModels: ['old'], models: [{ id: 'old' }] }
+  const replaced = mergeProviderRoute(existing, 'fireworks', { models: [{ id: 'new' }], enabledModels: ['new'] })
+  assert.deepEqual(replaced.enabledModels, ['new'])
+  const removed = mergeProviderRoute(existing, 'fireworks', { models: [{ id: 'new' }] })
+  assert.equal('enabledModels' in removed, false)
+  assert.deepEqual(existing.enabledModels, ['old'])
 })

@@ -163,3 +163,95 @@ test('missing fields in response shape are rejected', async () => {
   const client = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ accounts: 'nope' })) })
   await assert.rejects(() => client.listAccounts(), (error) => error.code === 'invalid-response')
 })
+
+test('verifyIdentity reads the gateway identity headers without returning the email to callers', async () => {
+  const fetchImpl = fakeFetch(() => new Response('', {
+    status: 200,
+    headers: {
+      'x-fireworks-account-id': 'acct',
+      'x-fireworks-developer-email': 'user@example.com',
+      'x-fireworks-api-key-id': 'key_1',
+    },
+  }))
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl })
+  const identity = await client.verifyIdentity()
+  assert.deepEqual(identity, { accountId: 'acct', email: 'user@example.com', apiKeyId: 'key_1' })
+  assert.equal(fetchImpl.calls[0].url, 'https://api.fireworks.ai/verifyApiKey')
+})
+
+test('verifyIdentity rejects a missing account header', async () => {
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => new Response('', { status: 200 })) })
+  await assert.rejects(() => client.verifyIdentity(), (error) => error.code === 'invalid-response')
+})
+
+test('listNexusPlans normalizes active and historical plans', async () => {
+  const fetchImpl = fakeFetch((url) => {
+    assert.match(url, /\/v1\/accounts\/acct\/nexusPlans\?pageSize=10$/)
+    return jsonResponse({
+      nexusPlans: [
+        { name: 'accounts/acct/nexusPlans/p1', tier: 'PRO', level: 'STANDARD', state: 'ACTIVE', currentPeriodStartTime: '2026-12-27T00:00:00Z', currentPeriodEndTime: '2027-01-27T00:00:00Z', overageEnabled: true, allowModelChoice: true, seatCount: 1, memberSeatCount: 1 },
+        { name: 'accounts/acct/nexusPlans/p0', tier: 'PRO', state: 'ENDED' },
+      ],
+    })
+  })
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl })
+  const plans = await client.listNexusPlans('acct')
+  assert.equal(plans.length, 2)
+  assert.equal(plans[0].tier, 'PRO')
+  assert.equal(plans[0].state, 'ACTIVE')
+  assert.equal(plans[0].overageEnabled, true)
+  assert.equal(plans[0].allowModelChoice, true)
+  assert.equal(plans[0].currentPeriodEndTime, '2027-01-27T00:00:00Z')
+})
+
+test('listNexusPlans rejects a missing list or plan without a tier', async () => {
+  const missing = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({})) })
+  await assert.rejects(() => missing.listNexusPlans('acct'), (error) => error.code === 'invalid-response')
+  const noTier = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ nexusPlans: [{ name: 'x' }] })) })
+  await assert.rejects(() => noTier.listNexusPlans('acct'), (error) => error.code === 'invalid-response')
+})
+
+test('resolveNexusUser filters by the signed-in email and extracts the user id', async () => {
+  const fetchImpl = fakeFetch((url) => {
+    const parsed = new URL(url)
+    assert.equal(parsed.pathname, '/v1/accounts/acct/users')
+    assert.equal(parsed.searchParams.get('filter'), 'email="user@example.com"')
+    assert.equal(parsed.searchParams.get('pageSize'), '2')
+    return jsonResponse({ users: [{ name: 'accounts/acct/users/user-123', email: 'user@example.com' }] })
+  })
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl })
+  assert.equal(await client.resolveNexusUser('acct', 'user@example.com'), 'user-123')
+})
+
+test('resolveNexusUser reports missing identity or user without leaking the email', async () => {
+  const noEmail = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ users: [] })) })
+  await assert.rejects(() => noEmail.resolveNexusUser('acct', ''), (error) => error.code === 'identity-unavailable' && !error.message.includes('user@example.com'))
+  const noUser = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ users: [] })) })
+  await assert.rejects(() => noUser.resolveNexusUser('acct', 'user@example.com'), (error) => error.code === 'identity-unavailable')
+})
+
+test('getNexusPlanUsage parses monthly and rolling windows, including a null session', async () => {
+  const fetchImpl = fakeFetch((url) => {
+    assert.match(url, /\/v1\/accounts\/acct\/users\/user-123\/nexusPlanUsage$/)
+    return jsonResponse({
+      monthly: { usedPercent: 2.9, startTime: '2026-12-27T00:00:00Z', endTime: '2027-01-27T00:00:00Z' },
+      rollingWindow: { usedPercent: 14.5, startTime: '2026-12-27T08:32:16Z', endTime: '2026-12-27T13:32:16Z' },
+      overageStatus: 'OVERAGE_STATUS_ACTIVE',
+    })
+  })
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl })
+  const usage = await client.getNexusPlanUsage('acct', 'user-123')
+  assert.equal(usage.monthly.usedPercent, 2.9)
+  assert.equal(usage.rollingWindow.usedPercent, 14.5)
+  assert.equal(usage.overageStatus, 'OVERAGE_STATUS_ACTIVE')
+
+  const noSession = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ monthly: { usedPercent: 0 }, rollingWindow: null })) })
+  const second = await noSession.getNexusPlanUsage('acct', 'user-123')
+  assert.equal(second.rollingWindow, null)
+  assert.equal(second.monthly.usedPercent, 0)
+})
+
+test('getNexusPlanUsage rejects malformed percentages', async () => {
+  const client = new FireworksClient({ apiKey: KEY, fetchImpl: fakeFetch(() => jsonResponse({ monthly: { usedPercent: 'nope' } })) })
+  await assert.rejects(() => client.getNexusPlanUsage('acct', 'user-123'), (error) => error.code === 'invalid-response')
+})

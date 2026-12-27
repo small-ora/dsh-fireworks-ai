@@ -10,8 +10,8 @@ import {
 test('descriptor list is complete and internally consistent', () => {
   assert.equal(PACKAGE_NAME, 'dsh-fireworks-ai')
   assert.equal(SERVICE_NAME, 'fireworks')
-  assert.deepEqual(fireworksDescriptors.map((row) => row.method), ['status', 'connect', 'usage', 'models', 'selectModel'])
-  assert.equal(new Set(fireworksDescriptors.map((row) => row.id)).size, 5)
+  assert.deepEqual(fireworksDescriptors.map((row) => row.method), ['status', 'connect', 'usage', 'models', 'selectModel', 'setModelVisibility'])
+  assert.equal(new Set(fireworksDescriptors.map((row) => row.id)).size, 6)
   assert.equal(fireworksRemote.package, PACKAGE_NAME)
   assert.equal(fireworksRemote.descriptors, fireworksDescriptors)
   for (const descriptor of fireworksDescriptors) {
@@ -46,6 +46,14 @@ test('refresh and select codecs validate their inputs', () => {
   assert.deepEqual(select.create().parse({ modelId: 'accounts/fireworks/models/a' }), { modelId: 'accounts/fireworks/models/a' })
   assert.throws(() => select.create().parse({ modelId: '' }), /modelId/)
   assert.throws(() => select.create().parse({}), /modelId/)
+})
+
+test('visibility codec validates a non-empty unique id list', () => {
+  const codec = fireworksDescriptors.find((row) => row.method === 'setModelVisibility').parameters[0].codec
+  assert.deepEqual(codec.create().parse({ enabledModelIds: ['a', 'b'] }), { enabledModelIds: ['a', 'b'] })
+  assert.throws(() => codec.create().parse({ enabledModelIds: [] }), /non-empty array/)
+  assert.throws(() => codec.create().parse({ enabledModelIds: ['a', 1] }), /non-empty strings/)
+  assert.throws(() => codec.create().parse({ enabledModelIds: 'a' }), /non-empty array/)
 })
 
 test('result codecs require object results', () => {

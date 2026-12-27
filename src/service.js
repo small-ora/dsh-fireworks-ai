@@ -73,4 +73,8 @@ export class FireworksService extends TypertRemoteService {
   selectModel(input) {
     return this.run(() => this.controller.selectModel(input))
   }
+
+  setModelVisibility(input) {
+    return this.run(() => this.controller.setModelVisibility(input))
+  }
 }

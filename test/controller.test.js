@@ -23,6 +23,45 @@ function makeFetch(options = {}) {
   const impl = async (url) => {
     const parsed = new URL(String(url))
     calls.push(parsed)
+    if (parsed.pathname === '/verifyApiKey') {
+      if (options.identityStatus) return jsonResponse({ error: 'nope' }, options.identityStatus)
+      return new Response('', {
+        status: 200,
+        headers: {
+          'x-fireworks-account-id': 'acct',
+          'x-fireworks-developer-email': 'test@example.com',
+          'x-fireworks-api-key-id': 'key_test',
+        },
+      })
+    }
+    if (parsed.pathname.endsWith('/nexusPlans')) {
+      if (options.planStatus) return jsonResponse({ error: 'nope' }, options.planStatus)
+      return jsonResponse({
+        nexusPlans: options.plans ?? [{
+          name: 'accounts/acct/nexusPlans/p1',
+          tier: 'PRO',
+          level: 'STANDARD',
+          state: 'ACTIVE',
+          currentPeriodStartTime: '2026-12-27T00:00:00Z',
+          currentPeriodEndTime: '2027-01-27T00:00:00Z',
+          overageEnabled: true,
+          allowModelChoice: true,
+        }],
+      })
+    }
+    if (parsed.pathname.endsWith('/users')) {
+      if (options.usersStatus) return jsonResponse({ error: 'nope' }, options.usersStatus)
+      const accountId = parsed.pathname.split('/')[3]
+      return jsonResponse({ users: [{ name: `accounts/${accountId}/users/${accountId}`, email: 'test@example.com' }] })
+    }
+    if (parsed.pathname.endsWith('/nexusPlanUsage')) {
+      if (options.planUsageStatus) return jsonResponse({ error: 'nope' }, options.planUsageStatus)
+      return jsonResponse(options.planUsage ?? {
+        monthly: { usedPercent: 2.9, startTime: '2026-12-27T00:00:00Z', endTime: '2027-01-27T00:00:00Z' },
+        rollingWindow: { usedPercent: 14.5, startTime: '2026-12-27T08:32:16Z', endTime: '2026-12-27T13:32:16Z' },
+        overageStatus: 'OVERAGE_STATUS_ACTIVE',
+      })
+    }
     if (parsed.pathname === '/v1/accounts') {
       if (options.accountsStatus) return jsonResponse({ error: 'nope' }, options.accountsStatus)
       return jsonResponse({ accounts: options.accounts ?? [{ name: 'accounts/acct', displayName: 'Test', state: 'READY', suspendState: 'UNSUSPENDED', ratelimitTier: 1 }] })
@@ -159,6 +198,7 @@ test('connect saves the key, merges the route, preserves other routes, and recom
   assert.equal(row.baseURL, 'https://api.fireworks.ai/inference/v1')
   assert.equal(row.reasoning, 'high')
   assert.equal(row.models.length, 3)
+  assert.deepEqual(row.enabledModels, row.models.map((model) => model.id))
   assert.equal(row.models.some((model) => model.id.includes('embedding')), false)
   const deepseek = row.models.find((model) => model.id.endsWith('deepseek-v4p1-flash-1214'))
   assert.deepEqual(deepseek.reasoningEfforts, { off: null, low: 'low', medium: 'medium', high: 'high' })
@@ -253,6 +293,12 @@ test('usage returns spend, RPM, tokens, quotas, and caches the result', async ()
   const { controller } = makeWorld()
   const view = await controller.usage()
   assert.equal(view.account.id, 'acct')
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.tier, 'PRO')
+  assert.equal(view.subscription.tierLabel, 'Pro')
+  assert.equal(view.subscription.monthly.usedPercent, 2.9)
+  assert.equal(view.subscription.session.usedPercent, 14.5)
+  assert.equal(view.subscription.overageStatus, 'OVERAGE_STATUS_ACTIVE')
   assert.equal(view.spend.used, 12.5)
   assert.equal(view.spend.limit, 100)
   assert.equal(view.spend.billed, 12.4)
@@ -281,6 +327,50 @@ test('usage keeps quota data when billing reports fail', async () => {
   assert.match(view.warnings[1], /Token usage unavailable/)
 })
 
+test('usage falls back to pay-as-you-go when the account has no Nexus plan', async () => {
+  const { controller } = makeWorld({ fetch: { plans: [] } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'payg')
+  assert.equal(view.subscription, null)
+  assert.equal(view.spend.used, 12.5)
+  assert.equal(view.warnings.length, 0)
+})
+
+test('usage treats an ended Nexus plan as no active subscription', async () => {
+  const { controller } = makeWorld({ fetch: { plans: [{ name: 'accounts/acct/nexusPlans/p0', tier: 'PRO', state: 'ENDED' }] } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'payg')
+  assert.equal(view.subscription, null)
+  assert.equal(view.spend.used, 12.5)
+})
+
+test('usage treats a 404/403 Nexus plan endpoint as no plan without a warning', async () => {
+  const { controller } = makeWorld({ fetch: { planStatus: 404 } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'payg')
+  assert.equal(view.subscription, null)
+  assert.equal(view.warnings.length, 0)
+})
+
+test('usage keeps the plan and reports a plan-usage failure as a warning', async () => {
+  const { controller } = makeWorld({ fetch: { planUsageStatus: 503 } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.tierLabel, 'Pro')
+  assert.equal(view.subscription.usageAvailable, false)
+  assert.equal(view.subscription.monthly, null)
+  assert.match(view.warnings[0], /Nexus plan usage unavailable: Fireworks is temporarily unavailable/)
+})
+
+test('usage keeps the subscription when the pay-as-you-go quota list fails', async () => {
+  const { controller } = makeWorld({ fetch: { quotasStatus: 503 } })
+  const view = await controller.usage()
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.monthly.usedPercent, 2.9)
+  assert.equal(view.spend.used, 12.4)
+  assert.match(view.warnings[0], /Quota list unavailable/)
+})
+
 test('usage surfaces an authentication failure and does not leak the key', async () => {
   const { controller } = makeWorld({ fetch: { quotasStatus: 401 } })
   await assert.rejects(() => controller.usage(), (error) => {
@@ -299,6 +389,12 @@ test('models filters chat models, caches, and refreshes', async () => {
   const { controller, fetchImpl } = makeWorld()
   const first = await controller.models()
   assert.equal(first.count, 3)
+  assert.equal(first.enabledCount, 3)
+  assert.deepEqual(first.enabledModelIds, [
+    'accounts/fireworks/models/deepseek-v4p1-flash-1214',
+    'accounts/fireworks/models/demo',
+    'accounts/fireworks/routers/demo-spot',
+  ])
   assert.equal(first.cached, false)
   assert.equal(first.models.some((model) => model.id.includes('embedding')), false)
   const before = fetchImpl.calls.length
@@ -307,7 +403,22 @@ test('models filters chat models, caches, and refreshes', async () => {
   assert.equal(fetchImpl.calls.length, before)
   const refreshed = await controller.models({ refresh: true })
   assert.equal(refreshed.cached, false)
+  assert.equal(refreshed.enabledCount, 3)
   assert.ok(fetchImpl.calls.length > before)
+})
+
+test('models returns every catalog model as enabled for a row without an allowlist', async () => {
+  const entry = {
+    options: {
+      id: 'fireworks-llm',
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider',
+      config: { provider: 'fireworks', apiKeyEnv: 'FIREWORKS_API_KEY', api: 'openai-completions', baseURL: 'https://api.fireworks.ai/inference/v1', models: [{ id: 'accounts/fireworks/models/demo' }] },
+    },
+  }
+  const { controller } = makeWorld({ entries: [entry] })
+  const catalog = await controller.models()
+  assert.equal(catalog.enabledCount, 1)
+  assert.deepEqual(catalog.enabledModelIds, ['accounts/fireworks/models/demo'])
 })
 
 test('models rejects malformed refresh input and missing keys', async () => {
@@ -336,6 +447,81 @@ test('selectModel rejects an unknown or malformed model', async () => {
   await controller.connect({ apiKey: KEY })
   await assert.rejects(() => controller.selectModel({ modelId: 'accounts/fireworks/models/missing' }), (error) => error.code === 'fireworks/model-unavailable')
   await assert.rejects(() => controller.selectModel({ modelId: '' }), (error) => error.code === 'fireworks/invalid-input')
+})
+
+test('selectModel rejects a model that is disabled in the allowlist', async () => {
+  const { controller } = makeWorld()
+  await controller.connect({ apiKey: KEY })
+  await controller.setModelVisibility({ enabledModelIds: ['accounts/fireworks/models/demo'] })
+  await assert.rejects(
+    () => controller.selectModel({ modelId: 'accounts/fireworks/models/deepseek-v4p1-flash-1214' }),
+    (error) => error.code === 'fireworks/model-disabled',
+  )
+})
+
+test('setModelVisibility updates the route allowlist and keeps the default when still enabled', async () => {
+  const { controller, entry, defaultModel } = makeWorld()
+  await controller.connect({ apiKey: KEY })
+  const before = defaultModel.selection
+  const result = await controller.setModelVisibility({ enabledModelIds: ['accounts/fireworks/models/demo'] })
+  assert.deepEqual(result.enabledModelIds, ['accounts/fireworks/models/demo'])
+  assert.equal(result.enabledCount, 1)
+  assert.equal(result.routeUpdated, true)
+  assert.equal(result.defaultChanged, false)
+  assert.deepEqual(defaultModel.selection, before)
+  assert.deepEqual(entry.options.config.models.map((model) => model.id), ['accounts/fireworks/models/demo'])
+  assert.deepEqual(entry.options.config.enabledModels, ['accounts/fireworks/models/demo'])
+})
+
+test('setModelVisibility moves the default when the current default is disabled', async () => {
+  const { controller, defaultModel } = makeWorld({
+    defaultModel: { provider: 'fireworks', model: 'accounts/fireworks/models/deepseek-v4p1-flash-1214', reasoningEffort: 'high' },
+  })
+  await controller.connect({ apiKey: KEY })
+  const result = await controller.setModelVisibility({ enabledModelIds: ['accounts/fireworks/models/demo'] })
+  assert.equal(result.defaultChanged, true)
+  assert.equal(result.defaultModel.model, 'accounts/fireworks/models/demo')
+  assert.equal(defaultModel.selection.model, 'accounts/fireworks/models/demo')
+  assert.equal(defaultModel.selection.provider, 'fireworks')
+})
+
+test('setModelVisibility preserves the default when it belongs to another provider', async () => {
+  const { controller, defaultModel } = makeWorld({ defaultModel: { provider: 'fireworks-my', model: 'legacy' } })
+  await controller.connect({ apiKey: KEY })
+  const result = await controller.setModelVisibility({ enabledModelIds: ['accounts/fireworks/models/demo'] })
+  assert.equal(result.defaultChanged, false)
+  assert.equal(defaultModel.selection.provider, 'fireworks-my')
+  assert.equal(defaultModel.selection.model, 'legacy')
+})
+
+test('setModelVisibility rejects an empty, unknown, or malformed allowlist', async () => {
+  const { controller } = makeWorld()
+  await controller.connect({ apiKey: KEY })
+  await assert.rejects(() => controller.setModelVisibility({ enabledModelIds: [] }), (error) => error.code === 'fireworks/invalid-input')
+  await assert.rejects(() => controller.setModelVisibility({ enabledModelIds: ['missing'] }), (error) => error.code === 'fireworks/model-unavailable')
+  await assert.rejects(() => controller.setModelVisibility({ enabledModelIds: 'all' }), (error) => error.code === 'fireworks/invalid-input')
+})
+
+test('setModelVisibility keeps the new route when saving the replacement default fails', async () => {
+  const { controller, defaultModel } = makeWorld({
+    defaultModel: { provider: 'fireworks', model: 'accounts/fireworks/models/deepseek-v4p1-flash-1214', reasoningEffort: 'high' },
+  })
+  await controller.connect({ apiKey: KEY })
+  defaultModel.saveSelection = async () => { throw new Error('disk full') }
+  const result = await controller.setModelVisibility({ enabledModelIds: ['accounts/fireworks/models/demo'] })
+  assert.equal(result.routeUpdated, true)
+  assert.equal(result.defaultChanged, false)
+  assert.match(result.warning, /disk full/)
+})
+
+test('connect preserves an existing enabled-model allowlist', async () => {
+  const { controller, entry } = makeWorld()
+  entry.options.config.enabledModels = ['accounts/fireworks/models/demo']
+  entry.options.config.models = [{ id: 'accounts/fireworks/models/demo' }]
+  const result = await controller.connect({ apiKey: KEY })
+  assert.equal(result.enabledModelCount, 1)
+  assert.deepEqual(entry.options.config.enabledModels, ['accounts/fireworks/models/demo'])
+  assert.equal(entry.options.config.models.length, 1)
 })
 
 test('selectModel reports a default-save failure as a warning', async () => {

@@ -121,12 +121,13 @@ function isTimeoutError(error) {
 }
 
 /**
- * One JSON request against the Fireworks API.
+ * One bounded request against the Fireworks API, returning the response and
+ * its decoded text. Callers decide how to interpret the body.
  * @param {typeof fetch} fetchImpl
  * @param {string} url
  * @param {{ apiKey: string, method?: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number, maxBytes?: number }} options
  */
-async function requestJson(fetchImpl, url, options) {
+async function requestRaw(fetchImpl, url, options) {
   const { apiKey, method = 'GET', body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = DEFAULT_MAX_BYTES } = options
   const timeout = AbortSignal.timeout(timeoutMs)
   const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
@@ -164,6 +165,18 @@ async function requestJson(fetchImpl, url, options) {
     throw new FireworksApiError('network', 'Could not read the Fireworks response.', { retryable: true, cause: error })
   }
 
+  return { response, text }
+}
+
+/**
+ * One JSON request against the Fireworks API.
+ * @param {typeof fetch} fetchImpl
+ * @param {string} url
+ * @param {{ apiKey: string, method?: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number, maxBytes?: number }} options
+ */
+async function requestJson(fetchImpl, url, options) {
+  const { apiKey, maxBytes = DEFAULT_MAX_BYTES } = options
+  const { response, text } = await requestRaw(fetchImpl, url, options)
   if (!response.ok) throw errorForStatus(response.status, text, apiKey)
   if (text.trim().length === 0) return {}
   try {
@@ -222,6 +235,57 @@ function normalizeModel(raw) {
   }
 }
 
+function normalizeNexusPlan(raw) {
+  if (raw === null || typeof raw !== 'object') {
+    throw new FireworksApiError('invalid-response', 'Fireworks returned an invalid Nexus plan row.', { retryable: true })
+  }
+  const tier = typeof raw.tier === 'string' ? raw.tier.trim() : ''
+  if (tier.length === 0) {
+    throw new FireworksApiError('invalid-response', 'Fireworks returned a Nexus plan without a tier.', { retryable: true })
+  }
+  return {
+    name: typeof raw.name === 'string' ? raw.name : '',
+    tier,
+    level: typeof raw.level === 'string' ? raw.level : '',
+    state: typeof raw.state === 'string' ? raw.state : '',
+    currentPeriodStartTime: typeof raw.currentPeriodStartTime === 'string' ? raw.currentPeriodStartTime : '',
+    currentPeriodEndTime: typeof raw.currentPeriodEndTime === 'string' ? raw.currentPeriodEndTime : '',
+    startTime: typeof raw.startTime === 'string' ? raw.startTime : '',
+    endTime: typeof raw.endTime === 'string' ? raw.endTime : '',
+    overageEnabled: raw.overageEnabled === true,
+    allowModelChoice: raw.allowModelChoice === true,
+    seatCount: Number.isFinite(Number(raw.seatCount)) ? Number(raw.seatCount) : 0,
+    memberSeatCount: Number.isFinite(Number(raw.memberSeatCount)) ? Number(raw.memberSeatCount) : 0,
+  }
+}
+
+function normalizeNexusWindow(raw, label) {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'object') {
+    throw new FireworksApiError('invalid-response', `Fireworks returned an invalid Nexus ${label} window.`, { retryable: true })
+  }
+  const usedPercent = Number(raw.usedPercent)
+  if (!Number.isFinite(usedPercent) || usedPercent < 0) {
+    throw new FireworksApiError('invalid-response', `Fireworks returned an invalid Nexus ${label} percentage.`, { retryable: true })
+  }
+  return {
+    usedPercent,
+    startTime: typeof raw.startTime === 'string' ? raw.startTime : '',
+    endTime: typeof raw.endTime === 'string' ? raw.endTime : '',
+  }
+}
+
+function normalizeNexusPlanUsage(raw) {
+  if (raw === null || typeof raw !== 'object') {
+    throw new FireworksApiError('invalid-response', 'Fireworks returned an invalid Nexus plan usage response.', { retryable: true })
+  }
+  return {
+    monthly: normalizeNexusWindow(raw.monthly, 'monthly'),
+    rollingWindow: normalizeNexusWindow(raw.rollingWindow, 'session'),
+    overageStatus: typeof raw.overageStatus === 'string' ? raw.overageStatus : 'OVERAGE_STATUS_UNSPECIFIED',
+  }
+}
+
 /** Fireworks REST client bound to one API key. */
 export class FireworksClient {
   /**
@@ -242,6 +306,29 @@ export class FireworksClient {
       maxBytes: this.maxBytes,
       ...options,
     })
+  }
+
+  /**
+   * Resolve the caller's identity from the gateway headers. The email is used
+   * only on the Host to resolve the Nexus user id; it is never returned to the
+   * browser or written to logs.
+   */
+  async verifyIdentity() {
+    const { response, text } = await requestRaw(this.fetchImpl, `${this.origin}/verifyApiKey`, {
+      apiKey: this.apiKey,
+      timeoutMs: this.timeoutMs,
+      maxBytes: this.maxBytes,
+    })
+    if (!response.ok) throw errorForStatus(response.status, text, this.apiKey)
+    const accountId = response.headers.get('x-fireworks-account-id') ?? ''
+    if (accountId.length === 0) {
+      throw new FireworksApiError('invalid-response', 'Fireworks identity response did not include an account id.', { retryable: true })
+    }
+    return {
+      accountId,
+      email: response.headers.get('x-fireworks-developer-email') ?? '',
+      apiKeyId: response.headers.get('x-fireworks-api-key-id') ?? '',
+    }
   }
 
   /** List every account visible to the key (bounded pagination). */
@@ -282,6 +369,46 @@ export class FireworksClient {
       if (pageToken.length === 0) break
     }
     return quotas
+  }
+
+  /** Nexus subscription plans visible to the key for one account. */
+  async listNexusPlans(accountId) {
+    const query = new URLSearchParams({ pageSize: '10' })
+    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/nexusPlans?${query}`)
+    if (!Array.isArray(body.nexusPlans)) {
+      throw new FireworksApiError('invalid-response', 'Fireworks returned no Nexus plan list.', { retryable: true })
+    }
+    return body.nexusPlans.map(normalizeNexusPlan)
+  }
+
+  /**
+   * Resolve the Nexus user id for the signed-in email. The users endpoint
+   * requires a concrete user id for `nexusPlanUsage`; wildcards are refused.
+   */
+  async resolveNexusUser(accountId, email) {
+    if (typeof email !== 'string' || email.length === 0) {
+      throw new FireworksApiError('identity-unavailable', 'Fireworks did not report the signed-in email for this key.', { retryable: false })
+    }
+    const query = new URLSearchParams({ filter: `email="${email}"`, pageSize: '2' })
+    const body = await this.request(`/v1/accounts/${encodeURIComponent(accountId)}/users?${query}`)
+    if (!Array.isArray(body.users)) {
+      throw new FireworksApiError('invalid-response', 'Fireworks returned no user list.', { retryable: true })
+    }
+    const user = body.users.find((row) => row?.email === email) ?? body.users[0]
+    const name = typeof user?.name === 'string' ? user.name : ''
+    const userId = name.split('/').pop() ?? ''
+    if (userId.length === 0) {
+      throw new FireworksApiError('identity-unavailable', 'Fireworks did not find a user for this API key.', { retryable: false })
+    }
+    return userId
+  }
+
+  /** Included-usage windows for one Nexus user (monthly and 5-hour session). */
+  async getNexusPlanUsage(accountId, userId) {
+    const body = await this.request(
+      `/v1/accounts/${encodeURIComponent(accountId)}/users/${encodeURIComponent(userId)}/nexusPlanUsage`,
+    )
+    return normalizeNexusPlanUsage(body)
   }
 
   /** Rated billing line items and optional daily buckets for one inclusive-start/exclusive-end range. */

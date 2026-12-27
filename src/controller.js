@@ -12,8 +12,10 @@ import {
   buildModelCatalog,
   buildProviderRoute,
   chooseDefaultModel,
+  enabledModelIdsFromRow,
   hasProviderRoute,
   mergeProviderRoute,
+  normalizeEnabledModelList,
   normalizeModelId,
   routeSummary,
 } from './models.js'
@@ -85,6 +87,26 @@ function normalizeSelection(input) {
   const modelId = normalizeModelId(source.modelId)
   if (modelId === null) throw new FireworksPluginError('fireworks/invalid-input', 'Choose a Fireworks model.', { field: 'modelId' })
   return { modelId }
+}
+
+function normalizeVisibility(input) {
+  const source = asRecord(input)
+  const enabledModelIds = normalizeEnabledModelList(source.enabledModelIds)
+  if (enabledModelIds === null) {
+    throw new FireworksPluginError(
+      'fireworks/invalid-input',
+      'Choose at least one Fireworks model to enable.',
+      { field: 'enabledModelIds' },
+    )
+  }
+  return { enabledModelIds }
+}
+
+/** A 403/404 from the private Nexus endpoints means this key has no plan. */
+function isNexusUnavailable(error) {
+  return error instanceof FireworksApiError
+    && (error.code === 'not-found' || error.code === 'forbidden'
+      || (error.code === 'api-error' && (error.status === 400 || error.status === 403 || error.status === 404)))
 }
 
 export class FireworksController {
@@ -287,8 +309,16 @@ export class FireworksController {
     this.lastAccount = account
     this.activeAccountId = account.id
 
+    let enabledIds
     try {
-      await this.writeRoute(models)
+      const existing = this.routeConfig()
+      // An explicit allowlist is the user's choice and survives reconnect.
+      // A row from before the visibility feature has no allowlist, so connect
+      // enables the full catalog just as it did before.
+      enabledIds = Array.isArray(existing?.enabledModels)
+        ? enabledModelIdsFromRow(existing, models)
+        : models.map((model) => model.id)
+      await this.writeRoute(models, enabledIds)
     } catch (error) {
       const message = safeMessage(error)
       throw new FireworksPluginError(
@@ -298,9 +328,10 @@ export class FireworksController {
         { cause: error },
       )
     }
+    const enabledModels = models.filter((model) => enabledIds.includes(model.id))
 
     const current = this.defaultSelection()
-    const recommendedModel = chooseDefaultModel(models, {
+    const recommendedModel = chooseDefaultModel(enabledModels, {
       currentSelection: current,
       preferredModel: this.config.defaultModel,
       providerId: this.config.providerId,
@@ -311,7 +342,7 @@ export class FireworksController {
       const selection = {
         provider: this.config.providerId,
         model: recommendedModel,
-        ...(this.config.enableReasoning && this.reasoningFor(models, recommendedModel) ? { reasoningEffort: 'high' } : {}),
+        ...(this.config.enableReasoning && this.reasoningFor(enabledModels, recommendedModel) ? { reasoningEffort: 'high' } : {}),
       }
       try {
         await this.saveDefault(selection)
@@ -325,6 +356,7 @@ export class FireworksController {
       status: await this.status(),
       account,
       modelCount: models.length,
+      enabledModelCount: enabledModels.length,
       recommendedModel,
       defaultSaved,
       warning,
@@ -336,13 +368,14 @@ export class FireworksController {
     return model?.reasoning === true && this.config.enableReasoning
   }
 
-  async writeRoute(models) {
+  async writeRoute(models, enabledModelIds) {
     const { editor, entry } = this.findLlmEntry()
     const { route } = buildProviderRoute(models, {
       providerId: this.config.providerId,
       apiKeyRef: this.config.apiKeyRef,
       enableReasoning: this.config.enableReasoning,
       displayName: this.config.displayName,
+      enabledModelIds,
     })
     try {
       await editor.edit(entry, (current) => mergeProviderRoute(current, this.config.providerId, route))
@@ -358,9 +391,9 @@ export class FireworksController {
   }
 
   /**
-   * Fetch the account's quota, billing, and token usage. Quotas are required
-   * (they also prove the key works); billing summary and token usage are
-   * best-effort so one slow report does not hide the spend cap.
+   * Fetch the account's Nexus subscription, quota, billing, and token usage.
+   * Nexus subscription is preferred when present; the pay-as-you-go reports
+   * remain best-effort so one slow report never hides the other data.
    * @param {{ refresh?: boolean }} [input]
    */
   async usage(input = {}) {
@@ -377,12 +410,44 @@ export class FireworksController {
     const account = accounts.find((row) => row.id === this.activeAccountId) ?? accounts[0]
     this.activeAccountId = account.id
     const period = utcMonthRange(this.now())
-    const quotas = await client.listQuotas(account.id)
-    const [summaryResult, usageResult] = await Promise.allSettled([
+    const [planResult, quotasResult, summaryResult, usageResult, identityResult] = await Promise.allSettled([
+      client.listNexusPlans(account.id),
+      client.listQuotas(account.id),
       client.getBillingSummary(account.id, period),
       client.getBillingUsage(account.id, period),
+      client.verifyIdentity(),
     ])
     const errors = {}
+    let quotas = []
+    if (quotasResult.status === 'fulfilled') {
+      quotas = quotasResult.value
+    } else if (quotasResult.reason instanceof FireworksApiError && quotasResult.reason.code === 'auth-failed') {
+      // Preserve the old fail-loud behavior for a rejected key.
+      throw quotasResult.reason
+    } else {
+      errors.quotas = safeMessage(quotasResult.reason)
+    }
+    let plan = null
+    if (planResult.status === 'fulfilled') {
+      plan = planResult.value.find((row) => row.state === 'ACTIVE') ?? null
+    } else if (!isNexusUnavailable(planResult.reason)) {
+      errors.plan = safeMessage(planResult.reason)
+    }
+    let planUsage = null
+    if (plan !== null) {
+      try {
+        const identity = identityResult.status === 'fulfilled' ? identityResult.value : null
+        if (identity === null) throw identityResult.reason
+        if (identity.email.length === 0) {
+          throw new FireworksApiError('identity-unavailable', 'Fireworks did not report the signed-in email for this key.', { retryable: false })
+        }
+        const userId = await client.resolveNexusUser(account.id, identity.email)
+        planUsage = await client.getNexusPlanUsage(account.id, userId)
+      } catch (error) {
+        if (error instanceof FireworksApiError && error.code === 'auth-failed') throw error
+        if (!isNexusUnavailable(error)) errors.planUsage = safeMessage(error)
+      }
+    }
     let summary
     if (summaryResult.status === 'fulfilled') summary = summaryResult.value
     else errors.summary = safeMessage(summaryResult.reason)
@@ -393,6 +458,8 @@ export class FireworksController {
     const view = buildUsageView({
       account,
       quotas,
+      ...(plan === null ? {} : { plan }),
+      ...(planUsage === null ? {} : { planUsage }),
       ...(summary === undefined ? {} : { summary }),
       ...(billingUsage === undefined ? {} : { billingUsage }),
       period,
@@ -413,7 +480,9 @@ export class FireworksController {
   async models(input = {}) {
     const { refresh } = normalizeRefreshInput(input)
     if (!refresh && this.modelsCache !== null && Date.now() - this.modelsCache.at < this.modelsTtlMs) {
-      return { ...this.modelsCache.value, cached: true }
+      const cached = this.modelsCache.value
+      const enabledModelIds = this.enabledIdsFor(cached.models)
+      return { ...cached, enabledModelIds, enabledCount: enabledModelIds.length, cached: true }
     }
     const key = await this.resolveKey()
     const client = this.makeClient(key)
@@ -422,9 +491,12 @@ export class FireworksController {
     if (models.length === 0) {
       throw new FireworksPluginError('fireworks/no-models', 'Fireworks returned no chat models.', {})
     }
+    const enabledModelIds = this.enabledIdsFor(models)
     const value = {
       models,
       count: models.length,
+      enabledModelIds,
+      enabledCount: enabledModelIds.length,
       fetchedAt: this.now().toISOString(),
       cached: false,
       providerId: this.config.providerId,
@@ -433,9 +505,21 @@ export class FireworksController {
     return value
   }
 
+  /** Enabled ids for a catalog, derived from the live provider row. */
+  enabledIdsFor(models) {
+    try {
+      const row = this.routeConfig()
+      if (row !== undefined) return enabledModelIdsFromRow(row, models)
+    } catch {
+      // A missing route is reported by connect/selectModel; the catalog view
+      // still offers every model.
+    }
+    return models.map((model) => model.id)
+  }
+
   /**
-   * Configure the route for the full catalog and save the chosen model as the
-   * default. The Client separately asks the current Session to switch, which
+   * Save the chosen model as the default while preserving the enabled-model
+   * allowlist. The Client separately asks the current Session to switch, which
    * keeps this Host method free of Session resolution.
    * @param {{ modelId: string }} input
    */
@@ -447,7 +531,10 @@ export class FireworksController {
     if (model === undefined) {
       throw new FireworksPluginError('fireworks/model-unavailable', 'That Fireworks model is not in the current catalog. Refresh models and choose again.', { modelId })
     }
-    await this.writeRoute(catalog.models)
+    if (!catalog.enabledModelIds.includes(modelId)) {
+      throw new FireworksPluginError('fireworks/model-disabled', 'Enable this Fireworks model in Settings before selecting it.', { modelId })
+    }
+    await this.writeRoute(catalog.models, catalog.enabledModelIds)
     const reasoningEffort = this.config.enableReasoning && model.reasoning ? 'high' : undefined
     const selection = {
       provider: this.config.providerId,
@@ -468,6 +555,63 @@ export class FireworksController {
       reasoningEffort: reasoningEffort ?? null,
       routeUpdated: true,
       defaultSaved,
+      warning,
+    }
+  }
+
+  /**
+   * Replace the complete enabled-model allowlist, update the route, and move
+   * the default model when the current one is disabled.
+   * @param {{ enabledModelIds: string[] }} input
+   */
+  async setModelVisibility(input) {
+    const { enabledModelIds } = normalizeVisibility(input)
+    await this.resolveKey()
+    const catalog = await this.models({ refresh: false })
+    const catalogIds = new Set(catalog.models.map((model) => model.id))
+    const unknown = enabledModelIds.filter((id) => !catalogIds.has(id))
+    if (unknown.length > 0) {
+      throw new FireworksPluginError(
+        'fireworks/model-unavailable',
+        'That Fireworks model is not in the current catalog. Refresh models and try again.',
+        { modelIds: unknown },
+      )
+    }
+    const enabledModels = catalog.models.filter((model) => enabledModelIds.includes(model.id))
+    const orderedIds = enabledModels.map((model) => model.id)
+    await this.writeRoute(catalog.models, orderedIds)
+
+    const current = this.defaultSelection()
+    let defaultChanged = false
+    let warning = null
+    let defaultModel = current
+    if (current !== null && current.provider === this.config.providerId && !orderedIds.includes(current.model)) {
+      const replacement = chooseDefaultModel(enabledModels, {
+        currentSelection: null,
+        preferredModel: this.config.defaultModel,
+        providerId: this.config.providerId,
+      })
+      if (replacement !== null) {
+        const selection = {
+          provider: this.config.providerId,
+          model: replacement,
+          ...(this.config.enableReasoning && this.reasoningFor(enabledModels, replacement) ? { reasoningEffort: 'high' } : {}),
+        }
+        try {
+          await this.saveDefault(selection)
+          defaultChanged = true
+          defaultModel = selection
+        } catch (error) {
+          warning = safeMessage(error)
+        }
+      }
+    }
+    return {
+      enabledModelIds: orderedIds,
+      enabledCount: orderedIds.length,
+      routeUpdated: true,
+      defaultModel,
+      defaultChanged,
       warning,
     }
   }

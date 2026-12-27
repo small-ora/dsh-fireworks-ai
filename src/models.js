@@ -118,9 +118,52 @@ export function normalizeModelId(value) {
 }
 
 /**
+ * Validate a complete enabled-model allowlist supplied by the browser.
+ * @param {unknown} value
+ * @returns {string[] | null} unique ids, or null when the shape is invalid.
+ */
+export function normalizeEnabledModelList(value) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 500) return null
+  const ids = []
+  for (const raw of value) {
+    if (typeof raw !== 'string') return null
+    const id = raw.trim()
+    if (id.length === 0 || id.length > 512 || /[\u0000-\u001f\u007f]/.test(id)) return null
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids.length > 0 ? ids : null
+}
+
+/**
+ * The enabled models for an existing route row, in catalog order.
+ * `enabledModels` is the plugin's allowlist; a row from an older version has
+ * only `models`, which is then treated as the enabled set. A missing or
+ * unusable row enables the whole catalog so no model silently disappears.
+ * @param {Record<string, unknown> | null | undefined} row
+ * @param {Array<{ id: string }>} catalog
+ * @returns {string[]}
+ */
+export function enabledModelIdsFromRow(row, catalog) {
+  const catalogIds = new Set(catalog.map((model) => model.id))
+  if (Array.isArray(row?.enabledModels)) {
+    const listed = new Set(row.enabledModels.filter((id) => typeof id === 'string' && catalogIds.has(id)))
+    const filtered = catalog.filter((model) => listed.has(model.id)).map((model) => model.id)
+    if (filtered.length > 0) return filtered
+  }
+  if (Array.isArray(row?.models)) {
+    const routed = new Set(row.models
+      .map((model) => model?.id)
+      .filter((id) => typeof id === 'string' && catalogIds.has(id)))
+    const filtered = catalog.filter((model) => routed.has(model.id)).map((model) => model.id)
+    if (filtered.length > 0) return filtered
+  }
+  return catalog.map((model) => model.id)
+}
+
+/**
  * Build the `llm-pi-ai` provider route for Fireworks.
  * @param {Array<Record<string, unknown>>} models rows from {@link buildModelCatalog}
- * @param {{ providerId?: string, apiKeyRef: string, enableReasoning?: boolean, displayName?: string }} options
+ * @param {{ providerId?: string, apiKeyRef: string, enableReasoning?: boolean, displayName?: string, enabledModelIds?: string[] }} options
  */
 export function buildProviderRoute(models, options) {
   const {
@@ -128,21 +171,26 @@ export function buildProviderRoute(models, options) {
     apiKeyRef,
     enableReasoning = true,
     displayName = 'Fireworks',
+    enabledModelIds,
   } = options
   if (typeof apiKeyRef !== 'string' || apiKeyRef.length === 0) throw new Error('A credential reference is required for the Fireworks route.')
   if (!Array.isArray(models) || models.length === 0) throw new Error('At least one Fireworks chat model is required.')
+  const allowed = enabledModelIds === undefined ? null : new Set(enabledModelIds)
+  const selected = allowed === null ? models : models.filter((model) => allowed.has(model.id))
+  if (selected.length === 0) throw new Error('At least one Fireworks chat model must remain enabled.')
   const route = {
     displayName,
     apiKeyEnv: apiKeyRef,
     api: 'openai-completions',
     baseURL: FIREWORKS_API_BASE,
-    models: models.map((model) => ({
+    models: selected.map((model) => ({
       id: model.id,
       name: model.name,
       contextWindow: model.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
       input: [...(model.inputModalities ?? ['text'])],
       ...(enableReasoning && model.reasoning ? { reasoningEfforts: { ...REASONING_EFFORTS } } : {}),
     })),
+    ...(allowed === null ? {} : { enabledModels: selected.map((model) => model.id) }),
   }
   if (enableReasoning) route.reasoning = 'high'
   return { providerId, route }
@@ -161,11 +209,13 @@ export function mergeProviderRoute(existingConfig, providerId, route) {
   if (current.provider !== undefined && current.provider !== providerId) {
     throw new Error(`The provider row is configured for route "${String(current.provider)}", not "${providerId}".`)
   }
-  return {
+  const merged = {
     ...current,
     provider: providerId,
     ...route,
   }
+  if (route.enabledModels === undefined) delete merged.enabledModels
+  return merged
 }
 
 /** Whether a provider row config already carries this route. */

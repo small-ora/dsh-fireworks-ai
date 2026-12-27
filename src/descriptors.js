@@ -52,6 +52,19 @@ function parseSelectInput(value) {
   return { modelId: row.modelId }
 }
 
+function parseVisibilityInput(value) {
+  const row = assertObject(value, 'Fireworks model visibility')
+  if (!Array.isArray(row.enabledModelIds) || row.enabledModelIds.length === 0 || row.enabledModelIds.length > 500) {
+    throw new TypeError('enabledModelIds must be a non-empty array of model ids')
+  }
+  for (const id of row.enabledModelIds) {
+    if (typeof id !== 'string' || id.length === 0 || id.length > 512) {
+      throw new TypeError('enabledModelIds entries must be non-empty strings')
+    }
+  }
+  return { enabledModelIds: [...row.enabledModelIds] }
+}
+
 function parseObjectResult(value, label) {
   return assertObject(value, label)
 }
@@ -59,11 +72,13 @@ function parseObjectResult(value, label) {
 const connectInput = codec('dsh-fireworks-ai#ConnectInput', parseConnectInput)
 const refreshInput = codec('dsh-fireworks-ai#RefreshInput', parseRefreshInput)
 const selectInput = codec('dsh-fireworks-ai#SelectInput', parseSelectInput)
+const visibilityInput = codec('dsh-fireworks-ai#VisibilityInput', parseVisibilityInput)
 const statusResult = codec('dsh-fireworks-ai#Status', (value) => parseObjectResult(value, 'Fireworks status'))
 const connectResult = codec('dsh-fireworks-ai#ConnectResult', (value) => parseObjectResult(value, 'Fireworks connect result'))
 const usageResult = codec('dsh-fireworks-ai#Usage', (value) => parseObjectResult(value, 'Fireworks usage'))
 const modelsResult = codec('dsh-fireworks-ai#Models', (value) => parseObjectResult(value, 'Fireworks models'))
 const selectResult = codec('dsh-fireworks-ai#SelectResult', (value) => parseObjectResult(value, 'Fireworks selection result'))
+const visibilityResult = codec('dsh-fireworks-ai#VisibilityResult', (value) => parseObjectResult(value, 'Fireworks visibility result'))
 
 /** The complete descriptor list registered on the Host and mounted by the Client. */
 export const fireworksDescriptors = [
@@ -111,6 +126,15 @@ export const fireworksDescriptors = [
     invocation: { kind: 'direct' },
     parameters: [{ name: 'input', wire: 'input', source: 'json', codec: selectInput }],
     result: selectResult,
+  },
+  {
+    id: `${PACKAGE_NAME}#${SERVICE_NAME}/setModelVisibility`,
+    service: SERVICE_NAME,
+    namespace: SERVICE_NAME,
+    method: 'setModelVisibility',
+    invocation: { kind: 'direct' },
+    parameters: [{ name: 'input', wire: 'input', source: 'json', codec: visibilityInput }],
+    result: visibilityResult,
   },
 ]
 

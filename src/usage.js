@@ -146,15 +146,78 @@ function classifyQuota(shortName) {
   return 'other'
 }
 
-function accountWarnings(account) {
+function accountWarnings(account, { hasActivePlan = false } = {}) {
   const warnings = []
   if (account?.suspendState !== undefined && account.suspendState !== '' && account.suspendState !== 'UNSUSPENDED') {
-    warnings.push(`Fireworks reports account state ${account.suspendState}. Inference may be paused until billing or limits are resolved.`)
+    // A Nexus Pro/Team/Enterprise plan can serve included usage while the
+    // platform pay-as-you-go balance is empty. Do not present the platform
+    // credit state as a blocker when an active plan exists; the plan's own
+    // overage status is shown instead.
+    if (!(hasActivePlan && account.suspendState === 'CREDIT_DEPLETED')) {
+      warnings.push(`Fireworks reports account state ${account.suspendState}. Inference may be paused until billing or limits are resolved.`)
+    }
   }
   if (account?.state !== undefined && account.state !== '' && account.state !== 'READY') {
     warnings.push(`Fireworks reports account lifecycle state ${account.state}.`)
   }
   return warnings
+}
+
+const PLAN_TIER_LABELS = {
+  PRO: 'Pro',
+  MAX: 'Max',
+  ULTRA: 'Ultra',
+  TEAM: 'Team',
+  TEAMS: 'Team',
+  ENTERPRISE: 'Enterprise',
+}
+
+/** Human-facing plan tier name; unknown tiers are returned verbatim. */
+export function planTierLabel(tier) {
+  const key = String(tier ?? '').toUpperCase()
+  return PLAN_TIER_LABELS[key] ?? String(tier ?? '')
+}
+
+function percentWindow(window) {
+  if (window === null || window === undefined) return null
+  const usedPercent = Number(window.usedPercent)
+  if (!Number.isFinite(usedPercent)) return null
+  return {
+    usedPercent,
+    remainingPercent: Math.round(Math.max(0, 100 - usedPercent) * 10) / 10,
+    startTime: typeof window.startTime === 'string' ? window.startTime : '',
+    endTime: typeof window.endTime === 'string' ? window.endTime : '',
+  }
+}
+
+/**
+ * Build the Nexus subscription view. The plan's included usage is percentage
+ * based; the API reports percentages only, so no dollar total is invented.
+ * @param {Record<string, unknown> | null | undefined} plan
+ * @param {Record<string, unknown> | null | undefined} usage
+ */
+export function buildSubscriptionView(plan, usage) {
+  if (plan === null || plan === undefined || typeof plan !== 'object') return null
+  const tier = typeof plan.tier === 'string' ? plan.tier : ''
+  if (tier.length === 0) return null
+  return {
+    tier,
+    tierLabel: planTierLabel(tier),
+    level: typeof plan.level === 'string' ? plan.level : '',
+    state: typeof plan.state === 'string' ? plan.state : '',
+    active: plan.state === 'ACTIVE',
+    periodStart: typeof plan.currentPeriodStartTime === 'string' && plan.currentPeriodStartTime.length > 0
+      ? plan.currentPeriodStartTime
+      : (typeof plan.startTime === 'string' ? plan.startTime : ''),
+    periodEnd: typeof plan.currentPeriodEndTime === 'string' && plan.currentPeriodEndTime.length > 0
+      ? plan.currentPeriodEndTime
+      : (typeof plan.endTime === 'string' ? plan.endTime : ''),
+    overageEnabled: plan.overageEnabled === true,
+    overageStatus: typeof usage?.overageStatus === 'string' ? usage.overageStatus : 'OVERAGE_STATUS_UNSPECIFIED',
+    monthly: percentWindow(usage?.monthly),
+    session: percentWindow(usage?.rollingWindow),
+    usageAvailable: usage !== null && usage !== undefined,
+  }
 }
 
 /**
@@ -164,17 +227,23 @@ function accountWarnings(account) {
  *   quotas: Array<Record<string, unknown>>,
  *   summary?: { lineItems?: Array<Record<string, unknown>> },
  *   billingUsage?: { serverlessCosts?: Array<Record<string, unknown>> },
+ *   plan?: Record<string, unknown> | null,
+ *   planUsage?: Record<string, unknown> | null,
  *   period: { startTime: string, endTime: string, timezone: string },
  *   fetchedAt?: string,
  *   cached?: boolean,
- *   errors?: { summary?: string, usage?: string },
+ *   errors?: { summary?: string, usage?: string, quotas?: string, plan?: string, planUsage?: string },
  * }} input
  */
 export function buildUsageView(input) {
-  const { account, quotas = [], summary, billingUsage, period, fetchedAt = new Date().toISOString(), cached = false, errors = {} } = input
-  const warnings = [...accountWarnings(account)]
+  const { account, quotas = [], summary, billingUsage, plan, planUsage, period, fetchedAt = new Date().toISOString(), cached = false, errors = {} } = input
+  const subscription = buildSubscriptionView(plan, planUsage)
+  const warnings = [...accountWarnings(account, { hasActivePlan: subscription?.active === true })]
   if (typeof errors.summary === 'string' && errors.summary.length > 0) warnings.push(`Billing summary unavailable: ${errors.summary}`)
   if (typeof errors.usage === 'string' && errors.usage.length > 0) warnings.push(`Token usage unavailable: ${errors.usage}`)
+  if (typeof errors.quotas === 'string' && errors.quotas.length > 0) warnings.push(`Quota list unavailable: ${errors.quotas}`)
+  if (typeof errors.plan === 'string' && errors.plan.length > 0) warnings.push(`Nexus plan unavailable: ${errors.plan}`)
+  if (typeof errors.planUsage === 'string' && errors.planUsage.length > 0) warnings.push(`Nexus plan usage unavailable: ${errors.planUsage}`)
 
   const spendQuota = findQuota(quotas, SPEND_QUOTA)
   const rpmQuota = findQuota(quotas, RPM_QUOTA)
@@ -214,12 +283,15 @@ export function buildUsageView(input) {
       productivityOnly: account?.productivityOnly === true,
     },
     period,
+    mode: subscription === null ? 'payg' : 'subscription',
+    subscription,
     spend,
     rpm: limitView(rpmQuota),
     tokens,
     quotas: rows,
     warnings,
-    partial: typeof errors.summary === 'string' || typeof errors.usage === 'string',
+    partial: typeof errors.summary === 'string' || typeof errors.usage === 'string' || typeof errors.quotas === 'string'
+      || typeof errors.plan === 'string' || typeof errors.planUsage === 'string',
     fetchedAt,
     cached,
   }

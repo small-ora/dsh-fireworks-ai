@@ -96,7 +96,7 @@ check('client uses settings section', client.includes("ctx.slots.inject('setting
 check('client uses usage pill slot', client.includes("conversation.input.right"))
 
 const descriptors = fireworksDescriptors
-check('descriptor count', descriptors.length === 5, String(descriptors.length))
+check('descriptor count', descriptors.length === 6, String(descriptors.length))
 check('descriptor ids unique', new Set(descriptors.map((row) => row.id)).size === descriptors.length)
 check('descriptor namespace', descriptors.every((row) => row.namespace === 'fireworks' && row.service === 'fireworks'))
 

@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildUsageView,
+  buildSubscriptionView,
   findQuota,
   moneyToNumber,
+  planTierLabel,
   roundMoney,
   staleView,
   summarizeBilling,
@@ -141,4 +143,108 @@ test('findQuota and staleView behave defensively', () => {
   assert.equal(stale.stale, true)
   assert.deepEqual(stale.warnings, ['old', 'refresh failed'])
   assert.equal(stale.staleSince, '2026-12-27T09:10:00.000Z')
+})
+
+test('planTierLabel maps known tiers and leaves unknown tiers verbatim', () => {
+  assert.equal(planTierLabel('PRO'), 'Pro')
+  assert.equal(planTierLabel('max'), 'Max')
+  assert.equal(planTierLabel('ULTRA'), 'Ultra')
+  assert.equal(planTierLabel('TEAMS'), 'Team')
+  assert.equal(planTierLabel('ENTERPRISE'), 'Enterprise')
+  assert.equal(planTierLabel('CUSTOM'), 'CUSTOM')
+  assert.equal(planTierLabel(undefined), '')
+})
+
+test('buildSubscriptionView exposes monthly and session percentages and overage state', () => {
+  const view = buildSubscriptionView(
+    {
+      tier: 'PRO', level: 'STANDARD', state: 'ACTIVE', overageEnabled: true,
+      currentPeriodStartTime: '2026-12-27T00:00:00Z', currentPeriodEndTime: '2027-01-27T00:00:00Z',
+    },
+    {
+      monthly: { usedPercent: 2.9, startTime: '2026-12-27T00:00:00Z', endTime: '2027-01-27T00:00:00Z' },
+      rollingWindow: { usedPercent: 14.5, startTime: '2026-12-27T08:32:16Z', endTime: '2026-12-27T13:32:16Z' },
+      overageStatus: 'OVERAGE_STATUS_ACTIVE',
+    },
+  )
+  assert.equal(view.tier, 'PRO')
+  assert.equal(view.tierLabel, 'Pro')
+  assert.equal(view.active, true)
+  assert.equal(view.periodStart, '2026-12-27T00:00:00Z')
+  assert.equal(view.periodEnd, '2027-01-27T00:00:00Z')
+  assert.equal(view.overageEnabled, true)
+  assert.equal(view.overageStatus, 'OVERAGE_STATUS_ACTIVE')
+  assert.equal(view.monthly.usedPercent, 2.9)
+  assert.equal(view.monthly.remainingPercent, 97.1)
+  assert.equal(view.session.usedPercent, 14.5)
+  assert.equal(view.session.endTime, '2026-12-27T13:32:16Z')
+  assert.equal(view.usageAvailable, true)
+})
+
+test('buildSubscriptionView handles no session and missing usage', () => {
+  const plan = { tier: 'PRO', state: 'ACTIVE', currentPeriodStartTime: 'a', currentPeriodEndTime: 'b' }
+  const noSession = buildSubscriptionView(plan, { monthly: { usedPercent: 0 }, rollingWindow: null })
+  assert.equal(noSession.session, null)
+  assert.equal(noSession.monthly.usedPercent, 0)
+  assert.equal(noSession.usageAvailable, true)
+  const noUsage = buildSubscriptionView(plan, null)
+  assert.equal(noUsage.usageAvailable, false)
+  assert.equal(noUsage.monthly, null)
+  assert.equal(noUsage.session, null)
+  assert.equal(buildSubscriptionView(null, null), null)
+})
+
+test('buildUsageView prefers an active Nexus plan over pay-as-you-go and suppresses the credit-depleted warning', () => {
+  const view = buildUsageView({
+    account: { ...account, suspendState: 'CREDIT_DEPLETED' },
+    quotas,
+    summary: { lineItems: [] },
+    billingUsage: { serverlessCosts: [] },
+    plan: { tier: 'PRO', state: 'ACTIVE', currentPeriodStartTime: '2026-12-27T00:00:00Z', currentPeriodEndTime: '2027-01-27T00:00:00Z', overageEnabled: true },
+    planUsage: {
+      monthly: { usedPercent: 2.9, startTime: '2026-12-27T00:00:00Z', endTime: '2027-01-27T00:00:00Z' },
+      rollingWindow: { usedPercent: 14.5, startTime: '2026-12-27T08:32:16Z', endTime: '2026-12-27T13:32:16Z' },
+      overageStatus: 'OVERAGE_STATUS_ACTIVE',
+    },
+    period: { startTime: '2026-12-01T00:00:00Z', endTime: '2026-12-28T00:00:00Z', timezone: 'UTC' },
+  })
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.tierLabel, 'Pro')
+  assert.equal(view.subscription.monthly.usedPercent, 2.9)
+  assert.equal(view.subscription.session.usedPercent, 14.5)
+  assert.equal(view.subscription.overageStatus, 'OVERAGE_STATUS_ACTIVE')
+  assert.equal(view.warnings.length, 0)
+  assert.equal(view.spend.used, 12.5)
+  assert.equal(view.tokens.totalTokens, 0)
+})
+
+test('buildUsageView keeps pay-as-you-go mode and warnings when no Nexus plan exists', () => {
+  const view = buildUsageView({
+    account: { ...account, suspendState: 'CREDIT_DEPLETED' },
+    quotas,
+    summary: { lineItems: [] },
+    billingUsage: { serverlessCosts: [] },
+    plan: null,
+    period: { startTime: '2026-12-01T00:00:00Z', endTime: '2026-12-28T00:00:00Z', timezone: 'UTC' },
+  })
+  assert.equal(view.mode, 'payg')
+  assert.equal(view.subscription, null)
+  assert.equal(view.warnings.length, 1)
+  assert.match(view.warnings[0], /CREDIT_DEPLETED/)
+})
+
+test('buildUsageView reports a plan without usage and keeps plan errors readable', () => {
+  const view = buildUsageView({
+    account,
+    quotas,
+    plan: { tier: 'PRO', state: 'ACTIVE', currentPeriodStartTime: 'a', currentPeriodEndTime: 'b' },
+    planUsage: null,
+    period: { startTime: 'a', endTime: 'b', timezone: 'UTC' },
+    errors: { planUsage: 'HTTP 503' },
+  })
+  assert.equal(view.mode, 'subscription')
+  assert.equal(view.subscription.usageAvailable, false)
+  assert.equal(view.subscription.monthly, null)
+  assert.match(view.warnings[0], /Nexus plan usage unavailable: HTTP 503/)
+  assert.equal(view.partial, true)
 })

@@ -32,6 +32,7 @@ window.__ModuleLoader__.load({
       { id: `${REMOTE_PACKAGE}#fireworks/usage`, service: 'fireworks', namespace: 'fireworks', method: 'usage', invocation: { kind: 'direct' }, parameters: [{ name: 'input', wire: 'input', source: 'json', codec: inputCodec('RefreshInput') }], result: resultCodec('Usage') },
       { id: `${REMOTE_PACKAGE}#fireworks/models`, service: 'fireworks', namespace: 'fireworks', method: 'models', invocation: { kind: 'direct' }, parameters: [{ name: 'input', wire: 'input', source: 'json', codec: inputCodec('RefreshInput') }], result: resultCodec('Models') },
       { id: `${REMOTE_PACKAGE}#fireworks/selectModel`, service: 'fireworks', namespace: 'fireworks', method: 'selectModel', invocation: { kind: 'direct' }, parameters: [{ name: 'input', wire: 'input', source: 'json', codec: inputCodec('SelectInput') }], result: resultCodec('SelectResult') },
+      { id: `${REMOTE_PACKAGE}#fireworks/setModelVisibility`, service: 'fireworks', namespace: 'fireworks', method: 'setModelVisibility', invocation: { kind: 'direct' }, parameters: [{ name: 'input', wire: 'input', source: 'json', codec: inputCodec('VisibilityInput') }], result: resultCodec('VisibilityResult') },
     ]
     const REMOTE = { package: REMOTE_PACKAGE, descriptors: DESCRIPTORS }
 
@@ -76,6 +77,12 @@ window.__ModuleLoader__.load({
       account: 'Account',
       accountId: 'Account ID',
       accountStatus: 'Account status',
+      accountStatusPlan: 'Nexus {tier} · {state}',
+      planLabel: 'Nexus plan',
+      planNoPlan: 'No active Nexus plan',
+      planActive: 'Active',
+      planInactive: 'Inactive',
+      planUnknown: 'Unknown',
       apiKeyRef: 'Credential reference',
       route: 'Model route',
       routeConfigured: 'Configured ({count} models)',
@@ -94,6 +101,21 @@ window.__ModuleLoader__.load({
       accountWarning: 'Fireworks reports account state “{state}”. Inference may be paused until billing or limits are resolved.',
       usageTitle: 'Usage & limits',
       usageDescription: 'This month (UTC) from Fireworks billing and quota APIs. Billing can lag live traffic.',
+      subscriptionUsageTitle: 'Nexus subscription usage',
+      subscriptionUsageDescription: 'Included usage for your Nexus {tier} plan. Fireworks turns pause when the monthly or 5-hour window is exhausted.',
+      planMonthly: 'Monthly included usage',
+      planSession: 'Current session (5 hours)',
+      planResets: 'Resets {time}',
+      planRemaining: '{percent} remaining',
+      planNoSession: 'No active 5-hour session',
+      planUsageUnavailable: 'Plan usage is unavailable right now.',
+      planOverageActive: 'Overage billing is active: usage beyond the included allowance is billed pay-as-you-go.',
+      planOverageDisabled: 'Overage billing is disabled: Fireworks turns pause when included usage is exhausted.',
+      planOverageUnknown: 'Overage status: {status}',
+      planPeriod: 'Plan period: {start} – {end}',
+      planStateLabel: 'Plan status',
+      paygTitle: 'Pay-as-you-go usage',
+      paygDescription: 'Platform account spend, rate limits, and tokens. This is separate from Nexus included usage.',
       lastUpdated: 'Updated {time}',
       spend: 'Monthly spend',
       spendLimit: 'Limit {limit}',
@@ -123,6 +145,19 @@ window.__ModuleLoader__.load({
       modelsLoading: 'Loading models…',
       modelsFailed: 'Could not load models.',
       refreshModels: 'Refresh models',
+      modelsEnableAll: 'Enable all',
+      modelsOnlyDefault: 'Keep only default',
+      modelsEnabledCount: '{enabled} of {count} enabled',
+      modelsVisibilityBusy: 'Updating…',
+      modelsVisibilityUpdated: 'Enabled models updated.',
+      modelsVisibilityFailed: 'Could not update enabled models.',
+      modelsVisibilityDefaultChanged: 'Disabled the default model; default moved to {model}.',
+      modelsVisibilityDefaultSaveWarning: 'Model list updated, but the default model was not saved: {message}',
+      modelsVisibilityLast: 'Keep at least one model enabled.',
+      modelsVisibilitySessionWarning: 'Existing chats still using a disabled model need a model switch.',
+      modelEnableLabel: 'Enable {model}',
+      modelDisableLabel: 'Disable {model}',
+      modelDisabledUseHint: 'Enable this model first',
       modelCount: '{count} chat models',
       modelCountOne: '1 chat model',
       modelMatches: '{count} matching',
@@ -148,6 +183,17 @@ window.__ModuleLoader__.load({
       sessionHint: 'Choosing a model also switches the current chat when one is open.',
       noRouteHint: 'Model selection needs an editable @deepseek-ai/dsh-llm-pi-ai entry in this profile.',
       pillLabel: 'Fireworks usage',
+      pillPlanLabel: 'Nexus subscription usage',
+      pillPlanMonthly: '{tier} {percent}',
+      pillPlanSession: '5h {percent}',
+      pillPlanNoSession: '5h —',
+      pillPlanUnavailable: 'Plan usage unavailable',
+      pillPlanTitle: 'Nexus {tier}: {monthly} monthly (resets {monthlyReset}) · {session} current session (resets {sessionReset}) · updated {time}',
+      pillPlanTitleNoSession: 'Nexus {tier}: {monthly} monthly (resets {monthlyReset}) · no active session · updated {time}',
+      pillPlanTitleStale: 'Nexus {tier}: {monthly} monthly · {session} current session · last reading {time} (refresh failed)',
+      pillPlanTitleNoSessionStale: 'Nexus {tier}: {monthly} monthly · no active session · last reading {time} (refresh failed)',
+      pillPlanTitleUnavailable: 'Nexus {tier}: plan usage unavailable · updated {time}',
+      pillPlanTitleUnavailableStale: 'Nexus {tier}: plan usage unavailable · last reading {time} (refresh failed)',
       pillSpend: '{used} / {limit}',
       pillSpendNoLimit: '{used} spent',
       pillTokens: '{tokens} tok',
@@ -189,6 +235,12 @@ window.__ModuleLoader__.load({
       account: '账号',
       accountId: '账号 ID',
       accountStatus: '账号状态',
+      accountStatusPlan: 'Nexus {tier} · {state}',
+      planLabel: 'Nexus 订阅',
+      planNoPlan: '未检测到 Nexus 订阅',
+      planActive: '生效中',
+      planInactive: '未生效',
+      planUnknown: '未知',
       apiKeyRef: '凭据引用',
       route: '模型路由',
       routeConfigured: '已配置（{count} 个模型）',
@@ -207,6 +259,21 @@ window.__ModuleLoader__.load({
       accountWarning: 'Fireworks 报告账号状态为“{state}”。在账单或限额问题解决前，推理可能被暂停。',
       usageTitle: '限额与用量',
       usageDescription: '来自 Fireworks 账单与配额 API 的本月（UTC）数据；账单聚合可能滞后于实时流量。',
+      subscriptionUsageTitle: 'Nexus 订阅用量',
+      subscriptionUsageDescription: 'Nexus {tier} 订阅包含的用量。月度或 5 小时窗口用尽后，Fireworks 轮次会暂停。',
+      planMonthly: '月度包含用量',
+      planSession: '当前会话（5 小时）',
+      planResets: '{time} 重置',
+      planRemaining: '剩余 {percent}',
+      planNoSession: '当前没有 5 小时会话窗口',
+      planUsageUnavailable: '暂时无法读取订阅用量。',
+      planOverageActive: '超额计费已开启：超出包含用量的部分按量计费。',
+      planOverageDisabled: '超额计费未开启：包含用量用尽后 Fireworks 轮次会暂停。',
+      planOverageUnknown: '超额状态：{status}',
+      planPeriod: '订阅周期：{start} – {end}',
+      planStateLabel: '订阅状态',
+      paygTitle: '按量付费用量',
+      paygDescription: '平台账号的花费、速率限制与 token 用量；与 Nexus 包含用量分开计算。',
       lastUpdated: '更新于 {time}',
       spend: '本月花费',
       spendLimit: '限额 {limit}',
@@ -236,6 +303,19 @@ window.__ModuleLoader__.load({
       modelsLoading: '正在加载模型…',
       modelsFailed: '无法加载模型。',
       refreshModels: '刷新模型',
+      modelsEnableAll: '全部启用',
+      modelsOnlyDefault: '仅保留默认',
+      modelsEnabledCount: '已启用 {enabled} / {count} 个',
+      modelsVisibilityBusy: '更新中…',
+      modelsVisibilityUpdated: '启用模型已更新。',
+      modelsVisibilityFailed: '无法更新启用模型。',
+      modelsVisibilityDefaultChanged: '已禁用原默认模型；默认模型切换为 {model}。',
+      modelsVisibilityDefaultSaveWarning: '模型列表已更新，但默认模型未保存：{message}',
+      modelsVisibilityLast: '至少保留一个启用模型。',
+      modelsVisibilitySessionWarning: '仍在用已禁用模型的对话需要切换模型。',
+      modelEnableLabel: '启用 {model}',
+      modelDisableLabel: '禁用 {model}',
+      modelDisabledUseHint: '请先启用该模型',
       modelCount: '{count} 个对话模型',
       modelCountOne: '1 个对话模型',
       modelMatches: '匹配 {count} 个',
@@ -261,6 +341,17 @@ window.__ModuleLoader__.load({
       sessionHint: '选择模型时，如果当前打开了对话，也会切换当前对话。',
       noRouteHint: '选择模型需要当前 profile 中存在可编辑的 @deepseek-ai/dsh-llm-pi-ai 条目。',
       pillLabel: 'Fireworks 用量',
+      pillPlanLabel: 'Nexus 订阅用量',
+      pillPlanMonthly: '{tier} {percent}',
+      pillPlanSession: '5 小时 {percent}',
+      pillPlanNoSession: '5 小时 —',
+      pillPlanUnavailable: '订阅用量不可用',
+      pillPlanTitle: 'Nexus {tier}：月度 {monthly}（{monthlyReset} 重置）· 当前会话 {session}（{sessionReset} 重置）· 更新于 {time}',
+      pillPlanTitleNoSession: 'Nexus {tier}：月度 {monthly}（{monthlyReset} 重置）· 当前无会话 · 更新于 {time}',
+      pillPlanTitleStale: 'Nexus {tier}：月度 {monthly} · 当前会话 {session} · 上次读取 {time}（刷新失败）',
+      pillPlanTitleNoSessionStale: 'Nexus {tier}：月度 {monthly} · 当前无会话 · 上次读取 {time}（刷新失败）',
+      pillPlanTitleUnavailable: 'Nexus {tier}：订阅用量不可用 · 更新于 {time}',
+      pillPlanTitleUnavailableStale: 'Nexus {tier}：订阅用量不可用 · 上次读取 {time}（刷新失败）',
       pillSpend: '{used} / {limit}',
       pillSpendNoLimit: '已用 {used}',
       pillTokens: '{tokens} tok',
@@ -345,12 +436,19 @@ window.__ModuleLoader__.load({
 .fw-model-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:0.5px solid var(--dsw-alias-border-l2);box-sizing:border-box;min-width:0}
 .fw-model-row:last-child{border-bottom:none}
 .fw-model-row.is-default{background:var(--dsw-alias-bg-layer-2)}
+.fw-model-row.is-disabled .fw-model-main{opacity:.55}
 .fw-model-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .fw-model-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
 .fw-model-id{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fw-model-badges{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px}
 .fw-tag{display:inline-flex;align-items:center;padding:0 5px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-xs);font-size:10px;line-height:15px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .fw-tag.is-default{color:var(--dsw-alias-state-business-primary);border-color:var(--dsw-alias-state-business-primary)}
+.fw-switch{position:relative;flex:none;width:32px;height:18px;padding:0;border:none;border-radius:999px;background:var(--dsw-alias-bg-skeleton);cursor:pointer;transition:background .15s ease}
+.fw-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-bg-layer-1);transition:transform .15s ease}
+.fw-switch[aria-checked="true"]{background:var(--dsw-alias-state-business-primary)}
+.fw-switch[aria-checked="true"]::after{transform:translateX(14px)}
+.fw-switch:disabled{opacity:.5;cursor:default}
+.fw-switch:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
 .fw-model-action{flex:none}
 .fw-empty{display:flex;flex-direction:column;gap:6px;padding:6px 0}
 .fw-loading{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
@@ -369,7 +467,7 @@ window.__ModuleLoader__.load({
   .fw-model-action{width:100%;display:flex;justify-content:flex-end}
   .fw-search{max-width:none}
 }
-@media (prefers-reduced-motion:reduce){.fw-meter>span{transition:none}}
+@media (prefers-reduced-motion:reduce){.fw-meter>span,.fw-switch,.fw-switch::after{transition:none}}
 `
 
     function errorText(error) {
@@ -407,6 +505,12 @@ window.__ModuleLoader__.load({
       } catch {
         return String(number)
       }
+    }
+
+    function formatPercent(value) {
+      const number = Number(value)
+      if (!Number.isFinite(number)) return '—'
+      return `${Math.round(number * 10) / 10}%`
     }
 
     function formatMoney(value, currency, locale, compact = false) {
@@ -449,6 +553,19 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function planStateText(subscription, t) {
+      if (subscription.state === 'ACTIVE') return t('planActive')
+      return subscription.state ? subscription.state : t('planUnknown')
+    }
+
+    function overageText(subscription, t) {
+      if (subscription.overageStatus === 'OVERAGE_STATUS_ACTIVE') return t('planOverageActive')
+      if (subscription.overageStatus === 'OVERAGE_STATUS_DISABLED') return t('planOverageDisabled')
+      if (subscription.overageEnabled === true) return t('planOverageActive')
+      if (subscription.overageEnabled === false) return t('planOverageDisabled')
+      return t('planOverageUnknown', { status: subscription.overageStatus || 'OVERAGE_STATUS_UNSPECIFIED' })
+    }
+
     function quotaLabel(shortName, t) {
       if (shortName === 'monthly-spend-usd') return t('quotaMonthlySpend')
       if (shortName === 'serverless-inference-rpm') return t('quotaServerlessRpm')
@@ -467,6 +584,19 @@ window.__ModuleLoader__.load({
       if (percent >= 100) return 'fw-meter is-danger'
       if (percent >= 80) return 'fw-meter is-warn'
       return 'fw-meter'
+    }
+
+    function meterBar(percent, label) {
+      const value = Number(percent)
+      const safe = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0
+      return h('div', {
+        className: meterClass(value),
+        role: 'progressbar',
+        'aria-label': label,
+        'aria-valuemin': 0,
+        'aria-valuemax': 100,
+        'aria-valuenow': Math.round(safe),
+      }, h('span', { style: { width: `${safe}%` } }))
     }
 
     function FlameIcon(props) {
@@ -517,6 +647,9 @@ window.__ModuleLoader__.load({
       const [models, setModels] = useState(null)
       const [modelsError, setModelsError] = useState(null)
       const [modelsBusy, setModelsBusy] = useState(false)
+      const [enabledIds, setEnabledIds] = useState([])
+      const [visibilityBusy, setVisibilityBusy] = useState(false)
+      const [visibilityError, setVisibilityError] = useState(null)
       const [query, setQuery] = useState('')
       const [selecting, setSelecting] = useState(null)
       const [selectError, setSelectError] = useState(null)
@@ -548,6 +681,7 @@ window.__ModuleLoader__.load({
           const next = await api.models({ refresh })
           if (!aliveRef.current) return
           setModels(next)
+          setEnabledIds(next.enabledModelIds ?? next.models.map((model) => model.id))
           setModelsError(null)
         } catch (error) {
           if (!aliveRef.current) return
@@ -640,8 +774,81 @@ window.__ModuleLoader__.load({
 
       const verifyStored = () => { void runConnect('') }
 
+      const saveVisibility = async (nextIds) => {
+        if (visibilityBusy) return
+        setVisibilityBusy(true)
+        setVisibilityError(null)
+        setNotice(null)
+        try {
+          const result = await api.setModelVisibility({ enabledModelIds: nextIds })
+          if (!aliveRef.current) return
+          setEnabledIds(result.enabledModelIds)
+          setModels((previous) => previous === null ? previous : {
+            ...previous,
+            enabledModelIds: result.enabledModelIds,
+            enabledCount: result.enabledCount,
+          })
+          setStatus((previous) => previous === null ? previous : {
+            ...previous,
+            ...(result.defaultModel === null || result.defaultModel === undefined ? {} : { defaultModel: result.defaultModel }),
+            ...(previous.route === null || previous.route === undefined ? {} : { route: { ...previous.route, modelCount: result.enabledCount } }),
+          })
+          if (result.warning) {
+            setNotice({ tone: 'warn', text: t('modelsVisibilityDefaultSaveWarning', { message: result.warning }) })
+          } else if (result.defaultChanged && result.defaultModel !== null && result.defaultModel !== undefined) {
+            setNotice({
+              tone: 'warn',
+              text: `${t('modelsVisibilityDefaultChanged', { model: shortModelName(result.defaultModel.model) })} ${t('modelsVisibilitySessionWarning')}`,
+            })
+          } else {
+            setNotice({ tone: 'success', text: t('modelsVisibilityUpdated') })
+          }
+          void api.status().then((next) => { if (aliveRef.current) setStatus(next) }).catch(() => {})
+        } catch (error) {
+          if (aliveRef.current) setVisibilityError(errorText(error))
+        } finally {
+          if (aliveRef.current) setVisibilityBusy(false)
+        }
+      }
+
+      const toggleModel = (model, enabled) => {
+        if (visibilityBusy) return
+        const next = new Set(enabledIds)
+        if (enabled) next.add(model.id)
+        else next.delete(model.id)
+        const nextIds = (models?.models ?? []).map((row) => row.id).filter((id) => next.has(id))
+        if (nextIds.length === 0) {
+          setVisibilityError(t('modelsVisibilityLast'))
+          return
+        }
+        void saveVisibility(nextIds)
+      }
+
+      const enableAllModels = () => {
+        if (visibilityBusy || models === null) return
+        const allIds = models.models.map((model) => model.id)
+        if (allIds.length === 0 || enabledIds.length === allIds.length) return
+        void saveVisibility(allIds)
+      }
+
+      const keepOnlyDefault = () => {
+        if (visibilityBusy || models === null) return
+        const defaultSelection = status?.defaultModel ?? null
+        const defaultId = defaultSelection !== null && defaultSelection.provider === status?.providerId
+          && models.models.some((model) => model.id === defaultSelection.model)
+          ? defaultSelection.model
+          : (enabledIds[0] ?? models.models[0]?.id ?? null)
+        if (defaultId === null) return
+        if (enabledIds.length === 1 && enabledIds[0] === defaultId) return
+        void saveVisibility([defaultId])
+      }
+
       const useModel = async (model) => {
         if (selecting !== null) return
+        if (!enabledIds.includes(model.id)) {
+          setSelectError(t('modelDisabledUseHint'))
+          return
+        }
         setSelecting(model.id)
         setSelectError(null)
         setNotice(null)
@@ -688,7 +895,14 @@ window.__ModuleLoader__.load({
       const account = usage?.account ?? status?.accounts?.[0] ?? null
       const accountLabel = account === null ? (status?.accountId || '') : (account.displayName || account.id)
       const accountState = account?.suspendState ?? ''
+      const subscription = usage?.subscription ?? null
+      const monthly = subscription?.monthly ?? null
+      const session = subscription?.session ?? null
       const accountWarning = accountState !== '' && accountState !== 'UNSUSPENDED'
+        && !(subscription?.active === true && accountState === 'CREDIT_DEPLETED')
+      const accountStatusText = subscription === null
+        ? statusLabel(accountState, t)
+        : t('accountStatusPlan', { tier: subscription.tierLabel, state: planStateText(subscription, t) })
       const defaultSelection = status?.defaultModel ?? null
       const defaultModelLabel = defaultSelection === null
         ? t('noDefaultModel')
@@ -704,7 +918,7 @@ window.__ModuleLoader__.load({
       const modelsLoaded = models?.models ?? []
       const modelCountLabel = query.trim().length > 0
         ? t('modelMatches', { count: filteredModels.length })
-        : modelsLoaded.length === 1 ? t('modelCountOne') : t('modelCount', { count: modelsLoaded.length })
+        : t('modelsEnabledCount', { enabled: enabledIds.length, count: modelsLoaded.length })
 
       const connectCard = h('section', { className: 'fw-card' },
         h('div', { className: 'fw-card-head' }, h('h3', { className: 'fw-card-title' }, t('connectTitle'))),
@@ -765,75 +979,117 @@ window.__ModuleLoader__.load({
         h('dl', { className: 'fw-kv' },
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('account')), h('dd', null, accountLabel || '—')),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('accountId')), h('dd', null, account?.id || status.accountId || '—')),
-          h('div', { className: 'fw-kv-row' }, h('dt', null, t('accountStatus')), h('dd', null, statusLabel(accountState, t))),
+          h('div', { className: 'fw-kv-row' }, h('dt', null, t('accountStatus')), h('dd', null, accountStatusText)),
+          h('div', { className: 'fw-kv-row' }, h('dt', null, t('planLabel')), h('dd', null,
+            subscription === null
+              ? (usage === null ? t('loading') : t('planNoPlan'))
+              : `Nexus ${subscription.tierLabel} · ${planStateText(subscription, t)}`)),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('apiKeyRef')), h('dd', null, h('code', { className: 'fw-code' }, status.apiKeyRef))),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('route')), h('dd', null, status.routeConfigured && status.route !== null ? (status.route.modelCount === 1 ? t('routeConfiguredOne') : t('routeConfigured', { count: status.route.modelCount })) : t('routeMissing'))),
           h('div', { className: 'fw-kv-row' }, h('dt', null, t('defaultModel')), h('dd', null, defaultModelLabel))),
         status.routeError === null || status.routeError === undefined ? null : h(Alert, { tone: 'warn' }, `${t('routeErrorLabel')}: ${status.routeError}`),
         accountWarning ? h(Alert, { tone: 'warn' }, t('accountWarning', { state: statusLabel(accountState, t) })) : null)
 
+      const warnings = (usage?.warnings ?? []).filter((warning) => !String(warning).startsWith('Fireworks reports account state'))
+      const quotaList = h('div', { className: 'fw-quota-list' },
+        (usage?.quotas ?? []).map((quota) => h('div', { key: quota.name, className: 'fw-quota-row' },
+          h('span', { className: 'fw-quota-name' }, quotaLabel(quota.shortName, t)),
+          h('span', { className: 'fw-quota-value' }, quotaValue(quota, locale)))))
+      const paygBlock = h(React.Fragment, null,
+        h('div', { className: 'fw-metrics' },
+          h('div', { className: 'fw-metric' },
+            h('div', { className: 'fw-metric-label' }, t('spend')),
+            h('div', { className: 'fw-metric-value' }, spend === null ? '—' : formatMoney(spend.used ?? 0, spendCurrency, locale)),
+            h('div', { className: 'fw-metric-sub' },
+              spend?.limit === null || spend?.limit === undefined
+                ? t('spendNoLimit')
+                : `${t('spendLimit', { limit: formatMoney(spend.limit, spendCurrency, locale, true) })}${spendPercent === null ? '' : ` · ${t('spendPercent', { percent: Math.round(spendPercent * 10) / 10 })}`}`),
+            spendPercent === null || spendPercent === undefined ? null : meterBar(spendPercent, t('spend'))),
+          h('div', { className: 'fw-metric' },
+            h('div', { className: 'fw-metric-label' }, t('rpm')),
+            h('div', { className: 'fw-metric-value' }, formatInt(rpm?.used ?? 0, locale)),
+            h('div', { className: 'fw-metric-sub' }, rpm?.limit === null || rpm?.limit === undefined ? t('rpmNoLimit') : t('rpmOfLimit', { limit: formatInt(rpm.limit, locale) })),
+            rpmPercent === null || rpmPercent === undefined ? null : meterBar(rpmPercent, t('rpm'))),
+          h('div', { className: 'fw-metric is-wide' },
+            h('div', { className: 'fw-metric-label' }, t('tokens')),
+            h('div', { className: 'fw-metric-value' }, formatInt(tokens?.totalTokens ?? 0, locale)),
+            h('div', { className: 'fw-metric-sub' }, tokens === null ? t('noUsageYet') : null))),
+        spend?.billed === null || spend?.billed === undefined ? null : h('p', { className: 'fw-muted' }, t('spendBilled', { billed: formatMoney(spend.billed, spendCurrency, locale) })),
+        tokens === null ? null : h('div', { className: 'fw-token-grid' },
+          h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensPrompt')), h('div', { className: 'fw-token-value' }, formatInt(tokens.promptTokens, locale))),
+          h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensCompletion')), h('div', { className: 'fw-token-value' }, formatInt(tokens.completionTokens, locale))),
+          h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensCached')), h('div', { className: 'fw-token-value' }, formatInt(tokens.cachedPromptTokens, locale))),
+          h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensTotal')), h('div', { className: 'fw-token-value' }, formatInt(tokens.totalTokens, locale)))),
+        tokens !== null && tokens.totalTokens === 0 ? h('p', { className: 'fw-muted' }, t('noUsageYet')) : null)
+      const subscriptionBlock = subscription === null ? null : h(React.Fragment, null,
+        h('div', { className: 'fw-metrics' },
+          h('div', { className: 'fw-metric' },
+            h('div', { className: 'fw-metric-label' }, t('planMonthly')),
+            h('div', { className: 'fw-metric-value' }, monthly === null ? '—' : formatPercent(monthly.usedPercent)),
+            h('div', { className: 'fw-metric-sub' }, monthly === null
+              ? t('planUsageUnavailable')
+              : `${t('planResets', { time: formatTime(monthly.endTime, locale) })} · ${t('planRemaining', { percent: formatPercent(monthly.remainingPercent) })}`),
+            monthly === null ? null : meterBar(monthly.usedPercent, t('planMonthly'))),
+          h('div', { className: 'fw-metric' },
+            h('div', { className: 'fw-metric-label' }, t('planSession')),
+            h('div', { className: 'fw-metric-value' }, session === null ? '—' : formatPercent(session.usedPercent)),
+            h('div', { className: 'fw-metric-sub' }, session === null
+              ? t('planNoSession')
+              : t('planResets', { time: formatTime(session.endTime, locale) })),
+            session === null ? null : meterBar(session.usedPercent, t('planSession'))),
+          h('div', { className: 'fw-metric is-wide' },
+            h('div', { className: 'fw-metric-label' }, t('planStateLabel')),
+            h('div', { className: 'fw-metric-value' }, `Nexus ${subscription.tierLabel}`),
+            h('div', { className: 'fw-metric-sub' }, `${planStateText(subscription, t)} · ${t('planPeriod', { start: formatTime(subscription.periodStart, locale), end: formatTime(subscription.periodEnd, locale) })}`),
+            h('div', { className: 'fw-metric-sub' }, overageText(subscription, t)))))
+
       const usageCard = h('section', { className: 'fw-card' },
         h('div', { className: 'fw-card-head' },
           h('div', null,
-            h('h3', { className: 'fw-card-title' }, t('usageTitle')),
-            h('p', { className: 'fw-muted' }, t('usageDescription'))),
+            h('h3', { className: 'fw-card-title' }, subscription === null ? t('usageTitle') : t('subscriptionUsageTitle')),
+            h('p', { className: 'fw-muted' }, subscription === null ? t('usageDescription') : t('subscriptionUsageDescription', { tier: subscription.tierLabel }))),
           h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: () => { void loadUsage(true) }, disabled: usageBusy }, usageBusy ? t('refreshing') : t('refresh'))),
         usageStale ? h(Alert, { tone: 'warn' }, t('staleData')) : null,
         usageError === null ? null : h(Alert, { tone: 'error', onRetry: () => { void loadUsage(true) }, busy: usageBusy, retryLabel: t('retry') }, t('errorPrefix', { message: usageError })),
         usage === null
           ? h('p', { className: 'fw-loading' }, usageBusy ? t('usageLoading') : t('usageFailed'))
           : h(React.Fragment, null,
-            h('div', { className: 'fw-metrics' },
-              h('div', { className: 'fw-metric' },
-                h('div', { className: 'fw-metric-label' }, t('spend')),
-                h('div', { className: 'fw-metric-value' }, spend === null ? '—' : formatMoney(spend.used ?? 0, spendCurrency, locale)),
-                h('div', { className: 'fw-metric-sub' },
-                  spend?.limit === null || spend?.limit === undefined
-                    ? t('spendNoLimit')
-                    : `${t('spendLimit', { limit: formatMoney(spend.limit, spendCurrency, locale, true) })}${spendPercent === null ? '' : ` · ${t('spendPercent', { percent: Math.round(spendPercent * 10) / 10 })}`}`),
-                spendPercent === null || spendPercent === undefined ? null : h('div', { className: meterClass(spendPercent), role: 'progressbar', 'aria-label': t('spend'), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(100, Math.max(0, Math.round(spendPercent))) },
-                  h('span', { style: { width: `${Math.min(100, Math.max(0, spendPercent))}%` } }))),
-              h('div', { className: 'fw-metric' },
-                h('div', { className: 'fw-metric-label' }, t('rpm')),
-                h('div', { className: 'fw-metric-value' }, formatInt(rpm?.used ?? 0, locale)),
-                h('div', { className: 'fw-metric-sub' }, rpm?.limit === null || rpm?.limit === undefined ? t('rpmNoLimit') : t('rpmOfLimit', { limit: formatInt(rpm.limit, locale) })),
-                rpmPercent === null || rpmPercent === undefined ? null : h('div', { className: meterClass(rpmPercent), role: 'progressbar', 'aria-label': t('rpm'), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.min(100, Math.max(0, Math.round(rpmPercent))) },
-                  h('span', { style: { width: `${Math.min(100, Math.max(0, rpmPercent))}%` } }))),
-              h('div', { className: 'fw-metric is-wide' },
-                h('div', { className: 'fw-metric-label' }, t('tokens')),
-                h('div', { className: 'fw-metric-value' }, formatInt(tokens?.totalTokens ?? 0, locale)),
-                h('div', { className: 'fw-metric-sub' }, tokens === null ? t('noUsageYet') : null))),
-            spend?.billed === null || spend?.billed === undefined ? null : h('p', { className: 'fw-muted' }, t('spendBilled', { billed: formatMoney(spend.billed, spendCurrency, locale) })),
-            tokens === null ? null : h('div', { className: 'fw-token-grid' },
-              h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensPrompt')), h('div', { className: 'fw-token-value' }, formatInt(tokens.promptTokens, locale))),
-              h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensCompletion')), h('div', { className: 'fw-token-value' }, formatInt(tokens.completionTokens, locale))),
-              h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensCached')), h('div', { className: 'fw-token-value' }, formatInt(tokens.cachedPromptTokens, locale))),
-              h('div', { className: 'fw-token' }, h('div', { className: 'fw-token-label' }, t('tokensTotal')), h('div', { className: 'fw-token-value' }, formatInt(tokens.totalTokens, locale)))),
-            tokens !== null && tokens.totalTokens === 0 ? h('p', { className: 'fw-muted' }, t('noUsageYet')) : null,
-            (usage.warnings ?? []).filter((warning) => !String(warning).startsWith('Fireworks reports account state')).length > 0 ? h('div', { className: 'fw-stack' },
-              (usage.warnings ?? []).filter((warning) => !String(warning).startsWith('Fireworks reports account state')).map((warning, index) => h(Alert, { key: `warning-${index}`, tone: 'warn' }, warning))) : null,
-            h('p', { className: 'fw-muted' }, t('lastUpdated', { time: formatTime(usage.fetchedAt, locale) })),
-            h('details', { className: 'fw-details' },
-              h('summary', null, t('allQuotas', { count: usage.quotas?.length ?? 0 })),
-              h('div', { className: 'fw-quota-list' },
-                (usage.quotas ?? []).map((quota) => h('div', { key: quota.name, className: 'fw-quota-row' },
-                  h('span', { className: 'fw-quota-name' }, quotaLabel(quota.shortName, t)),
-                  h('span', { className: 'fw-quota-value' }, quotaValue(quota, locale))))))))
+            warnings.length > 0 ? h('div', { className: 'fw-stack' },
+              warnings.map((warning, index) => h(Alert, { key: `warning-${index}`, tone: 'warn' }, warning))) : null,
+            subscription === null
+              ? h(React.Fragment, null,
+                paygBlock,
+                h('details', { className: 'fw-details' },
+                  h('summary', null, t('allQuotas', { count: usage.quotas?.length ?? 0 })),
+                  quotaList))
+              : h(React.Fragment, null,
+                subscriptionBlock,
+                h('details', { className: 'fw-details' },
+                  h('summary', null, t('paygTitle')),
+                  h('p', { className: 'fw-muted' }, t('paygDescription')),
+                  paygBlock,
+                  h('p', { className: 'fw-muted' }, t('allQuotas', { count: usage.quotas?.length ?? 0 })),
+                  quotaList)),
+            h('p', { className: 'fw-muted' }, t('lastUpdated', { time: formatTime(usage.fetchedAt, locale) }))))
 
       const modelsCard = h('section', { className: 'fw-card' },
         h('div', { className: 'fw-card-head' },
           h('div', null,
             h('h3', { className: 'fw-card-title' }, t('modelsTitle')),
             h('p', { className: 'fw-muted' }, t('modelsDescription'))),
-          h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: () => { void loadModels(true) }, disabled: modelsBusy }, modelsBusy ? t('refreshing') : t('refreshModels'))),
+          h('div', { className: 'fw-row' },
+            h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: enableAllModels, disabled: modelsBusy || visibilityBusy || models === null || enabledIds.length === modelsLoaded.length }, t('modelsEnableAll')),
+            h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: keepOnlyDefault, disabled: modelsBusy || visibilityBusy || models === null || enabledIds.length <= 1 }, t('modelsOnlyDefault')),
+            h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: () => { void loadModels(true) }, disabled: modelsBusy || visibilityBusy }, modelsBusy ? t('refreshing') : t('refreshModels')))),
         modelsError === null ? null : h(Alert, { tone: 'error', onRetry: () => { void loadModels(true) }, busy: modelsBusy, retryLabel: t('retry') }, t('errorPrefix', { message: modelsError })),
         selectError === null ? null : h(Alert, { tone: 'error' }, t('errorPrefix', { message: selectError })),
+        visibilityError === null ? null : h(Alert, { tone: 'error' }, t('errorPrefix', { message: visibilityError })),
         h('div', { className: 'fw-field' },
           h('input', {
             className: 'fw-input fw-search', type: 'search', value: query,
             onChange: (event) => setQuery(event.target.value), placeholder: t('searchModels'), 'aria-label': t('searchModels'),
           })),
-        h('p', { className: 'fw-muted' }, `${modelCountLabel}${query.trim().length === 0 ? '' : ` · ${t('modelCount', { count: modelsLoaded.length })}`} · ${t('sessionHint')}`),
+        h('p', { className: 'fw-muted' }, `${modelCountLabel}${query.trim().length === 0 ? '' : ` · ${t('modelsEnabledCount', { enabled: enabledIds.length, count: modelsLoaded.length })}`} · ${t('sessionHint')}`),
         models === null
           ? h('p', { className: 'fw-loading' }, modelsBusy ? t('modelsLoading') : t('modelsFailed'))
           : filteredModels.length === 0
@@ -843,7 +1099,15 @@ window.__ModuleLoader__.load({
             : h('ul', { className: 'fw-model-list' },
               filteredModels.map((model) => {
                 const isDefault = defaultSelection !== null && defaultSelection.provider === status.providerId && defaultSelection.model === model.id
-                return h('li', { key: model.id, className: `fw-model-row${isDefault ? ' is-default' : ''}` },
+                const enabled = enabledIds.includes(model.id)
+                return h('li', { key: model.id, className: `fw-model-row${isDefault ? ' is-default' : ''}${enabled ? '' : ' is-disabled'}` },
+                  h('button', {
+                    type: 'button', role: 'switch', className: 'fw-switch', 'aria-checked': enabled,
+                    'aria-label': t(enabled ? 'modelDisableLabel' : 'modelEnableLabel', { model: model.name }),
+                    title: enabled && enabledIds.length === 1 ? t('modelsVisibilityLast') : t(enabled ? 'modelDisableLabel' : 'modelEnableLabel', { model: model.name }),
+                    disabled: visibilityBusy || (enabled && enabledIds.length === 1),
+                    onClick: () => toggleModel(model, !enabled),
+                  }),
                   h('div', { className: 'fw-model-main' },
                     h('div', { className: 'fw-model-name' },
                       model.name,
@@ -856,7 +1120,7 @@ window.__ModuleLoader__.load({
                       model.reasoning ? h('span', { className: 'fw-tag' }, t('reasoningBadge')) : null,
                       h('span', { className: 'fw-tag' }, t('contextLabel', { context: formatCompact(model.contextWindow, locale) })))),
                   h('div', { className: 'fw-model-action' },
-                    h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: () => { void useModel(model) }, disabled: selecting !== null },
+                    h('button', { type: 'button', className: 'fw-btn fw-btn-secondary fw-btn-sm', onClick: () => { void useModel(model) }, disabled: selecting !== null || visibilityBusy || !enabled, title: enabled ? undefined : t('modelDisabledUseHint') },
                       selecting === model.id ? t('useModelBusy') : t('useModel'))))
               })))
 
@@ -955,6 +1219,48 @@ window.__ModuleLoader__.load({
       }, [visible, loadUsage])
 
       if (!visible || data === null) return null
+      const subscription = data.subscription ?? null
+      if (subscription !== null) {
+        const monthly = subscription.monthly
+        const session = subscription.session
+        const monthlyText = monthly === null
+          ? t('pillPlanUnavailable')
+          : t('pillPlanMonthly', { tier: subscription.tierLabel, percent: formatPercent(monthly.usedPercent) })
+        const sessionText = session === null
+          ? t('pillPlanNoSession')
+          : t('pillPlanSession', { percent: formatPercent(session.usedPercent) })
+        let title
+        if (monthly === null) {
+          title = t(stale ? 'pillPlanTitleUnavailableStale' : 'pillPlanTitleUnavailable', {
+            tier: subscription.tierLabel,
+            time: formatTime(data.fetchedAt, locale),
+          })
+        } else if (session === null) {
+          title = t(stale ? 'pillPlanTitleNoSessionStale' : 'pillPlanTitleNoSession', {
+            tier: subscription.tierLabel,
+            monthly: formatPercent(monthly.usedPercent),
+            monthlyReset: formatTime(monthly.endTime, locale),
+            time: formatTime(data.fetchedAt, locale),
+          })
+        } else {
+          title = t(stale ? 'pillPlanTitleStale' : 'pillPlanTitle', {
+            tier: subscription.tierLabel,
+            monthly: formatPercent(monthly.usedPercent),
+            monthlyReset: formatTime(monthly.endTime, locale),
+            session: formatPercent(session.usedPercent),
+            sessionReset: formatTime(session.endTime, locale),
+            time: formatTime(data.fetchedAt, locale),
+          })
+        }
+        return h('span', {
+          className: `fw-pill${stale ? ' is-stale' : ''}`, role: 'status', 'aria-label': t('pillPlanLabel'), title,
+        },
+        h(FlameIcon, { size: 14 }),
+        h('span', { className: 'fw-pill-text' }, monthlyText),
+        h('span', { className: 'fw-pill-sep', 'aria-hidden': true }, '·'),
+        h('span', { className: 'fw-pill-text' }, sessionText),
+        stale ? h('span', { className: 'fw-pill-text' }, `· ${t('pillStale')}`) : null)
+      }
       const spend = data.spend ?? null
       const currency = spend?.currency ?? 'USD'
       const spendText = spend?.limit === null || spend?.limit === undefined
@@ -1021,6 +1327,7 @@ window.__ModuleLoader__.load({
           usage: (input) => call('usage', input),
           models: (input) => call('models', input),
           selectModel: (input) => call('selectModel', input),
+          setModelVisibility: (input) => call('setModelVisibility', input),
         }
         const t = ctx.locale.bind(NS)
         const getLocale = () => ctx.locale.getLocale().active
