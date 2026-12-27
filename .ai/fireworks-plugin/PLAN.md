@@ -64,3 +64,6 @@
 | 2026-12-27 18:15 | 9 | 用户反馈 Pro 订阅显示成按量付费 + 想选择启用模型；SPEC v3（AC10/AC11）；新增 Nexus 订阅 API/视图、模型启用白名单/开关/全部启用/仅保留默认、默认模型自动迁移 | 订阅 API 为网关未公开接口；按量付费降级为折叠次要区域；4s billing 超时避免拖慢订阅视图 |
 | 2026-12-27 18:44 | 10 | 测试 profile（DSH 0.3.0-rc.5）真实账号：mode=subscription、Pro、月度 4.7%、5h 23.4%、无 CREDIT_DEPLETED 阻塞警告；禁用模型 57→56、仅保留默认、默认迁移、最后模型保护、pill Pro/5h；GitHub main 0.2.0 安装验证 | 审查 P1 邮箱匹配、P2 身份/账户状态/overage/keep-only/测试缺口/慢 billing 均已修复 |
 | 2026-12-27 18:46 | 11 | 独立复审（reviewer2）确认 e1cab16 无 P0/P1、P2 全处置；814963e 补 catalog 检查；main=814963e；CI 待/已跑 | 待 live 部署：`deploy-plugin.sh` 通过独立 transient systemd 任务更新插件并重启 dsh-web，自动验证 mode=subscription + PRO + 模型；失败回滚 profile |
+| 2026-12-27 21:08 | 12 | 用户要求像 opencode-go 在对话框下方显示 5h/月限额；SPEC v4 AC12；新增 composer.dock 限额条、`fireworks-*` 可见性、共享 usage store；测试 87 checks + 97 tests | 空白 hero 会话不渲染 composer.dock（仅 pill），已文档化；reviewer2 无 P0/P1，P2 已修复 |
+| 2026-12-27 21:23 | 13 | main=7d4ab1a（0.3.0）；test-home 验证 strip/pill；GitHub CI queued；待 live 部署 0.3.0 | 复用 `deploy-plugin.sh`（新增 version/strip 检查）；部署后刷新即可 |
+| 2026-12-27 21:27 | 14 | 复审 P2 残留（pill 双 unavailable、可见性恢复重取）修复为 b669645；CI 绿；test-home 验证 strip 6%/29.8%、pill 正常；GitHub main 安装 0.3.0 验证 | 待 live 部署：复用 deploy-plugin.sh；live 当前 0.2.0、enabledModels 3、default fireworks-my；部署后 strip 自动对 fireworks-my 生效 |
