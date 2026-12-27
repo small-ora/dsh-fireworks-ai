@@ -61,3 +61,6 @@
 | 2026-12-27 17:45 | 6b | Node 24.24.0 安装；DSH 0.3.0-rc.5 全局安装（Node 24）；隔离 test-home 预检 boot/health/login 通过；旧 profile 启动警告与旧版一致（opencode-go/notify-sounds 缺失） | 新版本要求 Node 24；旧版保留可回滚 |
 | 2026-12-27 17:50 | 7 | 在 0.3.0-rc.5 test-home 安装插件（GitHub 安装验证）；真实 API 连接/限额/用量加载；真实请求 `FIREWORKS_OK`；当前对话切换 `deepseek-v4p1-flash` 后真实请求 `SWITCHED_OK`；中文/暗色/移动端截图；无效 key 保留旧凭据 | 发现并修复 `remote.session` 注入、连接 busy、pill 可见性测试；`npm run verify` 86 checks + 60 tests 通过（Node 24） |
 | 2026-12-27 17:55 | 8 | 独立审查 P0=0/P1(代码)=0；P2 已修复并复核（account 选择、connect 警告、README 清理说明、pill 可见性测试、descriptor parity、包测试）；main=26624d3，CI 绿 | 仅剩 P1 运行态：等待独立 transient systemd 定时任务执行 live 切换；切换后由脚本自动健康检查 + plugin status 验证并写日志 |
+| 2026-12-27 18:15 | 9 | 用户反馈 Pro 订阅显示成按量付费 + 想选择启用模型；SPEC v3（AC10/AC11）；新增 Nexus 订阅 API/视图、模型启用白名单/开关/全部启用/仅保留默认、默认模型自动迁移 | 订阅 API 为网关未公开接口；按量付费降级为折叠次要区域；4s billing 超时避免拖慢订阅视图 |
+| 2026-12-27 18:44 | 10 | 测试 profile（DSH 0.3.0-rc.5）真实账号：mode=subscription、Pro、月度 4.7%、5h 23.4%、无 CREDIT_DEPLETED 阻塞警告；禁用模型 57→56、仅保留默认、默认迁移、最后模型保护、pill Pro/5h；GitHub main 0.2.0 安装验证 | 审查 P1 邮箱匹配、P2 身份/账户状态/overage/keep-only/测试缺口/慢 billing 均已修复 |
+| 2026-12-27 18:46 | 11 | 独立复审（reviewer2）确认 e1cab16 无 P0/P1、P2 全处置；814963e 补 catalog 检查；main=814963e；CI 待/已跑 | 待 live 部署：`deploy-plugin.sh` 通过独立 transient systemd 任务更新插件并重启 dsh-web，自动验证 mode=subscription + PRO + 模型；失败回滚 profile |

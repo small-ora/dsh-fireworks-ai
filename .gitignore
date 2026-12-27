@@ -1,7 +1,7 @@
 node_modules/
 .ai/fireworks-plugin/recon.md
 .ai/fireworks-plugin/evidence/
-.ai/fireworks-plugin/REVIEW.md
-.ai/fireworks-plugin/ACCEPTANCE.md
+.ai/fireworks-plugin/REVIEW*.md
+.ai/fireworks-plugin/ACCEPTANCE*.md
 .DS_Store
 *.log
