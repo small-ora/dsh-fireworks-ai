@@ -4,7 +4,7 @@
 - 级别：L2（理由见 SPEC）
 - 目标环境：DSH `0.3.0-rc.5` + Node `24.24.0`（2026-12-27 用户新指令；原计划 0.2.2-rc.5 已废弃）
 - `SPEC_BASE` / `SPEC_PATH`：`SPEC v2` 提交（见 `recon.md` 更新）/ `.ai/fireworks-plugin/SPEC.md`
-- 分支 / 工作区：`feat/fireworks-plugin` / `/root/1/projects/dsh-fireworks`（`BASE=7682faa`）
+- 分支 / 工作区：`feat/fireworks-plugin` / `/root/dsh-fireworks`（2026-12-27 从 `/root/1/projects/dsh-fireworks` 迁移）（`BASE=7682faa`）
 - 基线验证：新仓库，无既有代码；`node --version` = v25.5.0；`git status` 干净。
 - 预计写范围（互不重叠，单写者 Lead）：
   - `package.json`, `cordis.patch.yml`, `index.js`, `src/**`, `client.js`, `locale/**`, `icon.svg`
