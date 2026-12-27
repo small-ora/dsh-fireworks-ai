@@ -1,0 +1,147 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  DEFAULT_CONTEXT_WINDOW,
+  buildModelCatalog,
+  buildProviderRoute,
+  chooseDefaultModel,
+  hasProviderRoute,
+  isChatModel,
+  mergeProviderRoute,
+  modelShortName,
+  normalizeModelId,
+  routeSummary,
+  supportsReasoning,
+} from '../src/models.js'
+
+function raw(overrides) {
+  return {
+    id: 'accounts/fireworks/models/demo',
+    kind: 'HF_BASE_MODEL',
+    created: 100,
+    supportsChat: true,
+    supportsImageInput: false,
+    supportsTools: true,
+    contextLength: 131072,
+    ...overrides,
+  }
+}
+
+test('modelShortName and isChatModel filter non-chat rows', () => {
+  assert.equal(modelShortName('accounts/fireworks/models/deepseek-v4p1-flash'), 'deepseek-v4p1-flash')
+  assert.equal(isChatModel(raw({})), true)
+  assert.equal(isChatModel(raw({ supportsChat: false })), false)
+  assert.equal(isChatModel(raw({ kind: 'EMBEDDING_MODEL' })), false)
+  assert.equal(isChatModel(raw({ id: 'accounts/fireworks/models/qwen3-embedding-8b' })), false)
+  assert.equal(isChatModel(raw({ id: 'accounts/fireworks/models/qwen3-reranker-8b' })), false)
+  assert.equal(isChatModel(null), false)
+})
+
+test('buildModelCatalog shapes rows and orders base models before routers', () => {
+  const rows = buildModelCatalog([
+    raw({ id: 'accounts/fireworks/routers/demo-spot', kind: 'HF_BASE_MODEL', created: 500 }),
+    raw({ id: 'accounts/fireworks/models/demo', created: 100, supportsImageInput: true, contextLength: 1048576 }),
+    raw({ id: 'auto', kind: 'ROUTER', created: 900 }),
+    raw({ id: 'accounts/fireworks/models/qwen3-embedding-8b', kind: 'EMBEDDING_MODEL', supportsChat: false }),
+    raw({ id: 'accounts/fireworks/models/other', created: 200, contextLength: null }),
+  ])
+  assert.deepEqual(rows.map((row) => row.id), [
+    'accounts/fireworks/models/other',
+    'accounts/fireworks/models/demo',
+    'accounts/fireworks/routers/demo-spot',
+    'auto',
+  ])
+  const demo = rows.find((row) => row.id === 'accounts/fireworks/models/demo')
+  assert.deepEqual(demo.inputModalities, ['text', 'image'])
+  assert.equal(demo.contextWindow, 1048576)
+  assert.equal(rows.find((row) => row.id === 'accounts/fireworks/models/other').contextWindow, DEFAULT_CONTEXT_WINDOW)
+  assert.equal(rows.find((row) => row.id === 'auto').router, true)
+})
+
+test('duplicate short names disambiguate routers', () => {
+  const rows = buildModelCatalog([
+    raw({ id: 'accounts/fireworks/models/demo' }),
+    raw({ id: 'accounts/fireworks/routers/demo', kind: 'HF_BASE_MODEL' }),
+  ])
+  assert.deepEqual(rows.map((row) => row.name).sort(), ['demo', 'demo (router)'])
+})
+
+test('supportsReasoning recognizes known families and not unknown ones', () => {
+  assert.equal(supportsReasoning('accounts/fireworks/models/deepseek-v4p1-flash-1214'), true)
+  assert.equal(supportsReasoning('accounts/fireworks/models/glm-5p3'), true)
+  assert.equal(supportsReasoning('accounts/fireworks/models/kimi-k3'), true)
+  assert.equal(supportsReasoning('accounts/fireworks/models/minimax-m4'), true)
+  assert.equal(supportsReasoning('auto'), true)
+  assert.equal(supportsReasoning('accounts/fireworks/models/unknown-model'), false)
+})
+
+test('chooseDefaultModel preserves an existing Fireworks selection', () => {
+  const models = buildModelCatalog([
+    raw({ id: 'accounts/fireworks/models/a' }),
+    raw({ id: 'accounts/fireworks/models/deepseek-v4p1-flash-1214' }),
+  ])
+  assert.equal(chooseDefaultModel(models, { currentSelection: { provider: 'fireworks', model: 'accounts/fireworks/models/a' } }), 'accounts/fireworks/models/a')
+  assert.equal(chooseDefaultModel(models, { currentSelection: { provider: 'other', model: 'x' } }), 'accounts/fireworks/models/deepseek-v4p1-flash-1214')
+  assert.equal(chooseDefaultModel(models, { preferredModel: 'accounts/fireworks/models/a' }), 'accounts/fireworks/models/a')
+  assert.equal(chooseDefaultModel(models, { preferredModel: 'missing' }), 'accounts/fireworks/models/deepseek-v4p1-flash-1214')
+  assert.equal(chooseDefaultModel([]), null)
+})
+
+test('buildProviderRoute emits a valid pi-ai route and reasoning map', () => {
+  const models = buildModelCatalog([
+    raw({ id: 'accounts/fireworks/models/deepseek-v4p1-flash-1214', supportsImageInput: true }),
+    raw({ id: 'accounts/fireworks/models/plain-model' }),
+  ])
+  const { providerId, route } = buildProviderRoute(models, { apiKeyRef: 'FIREWORKS_API_KEY' })
+  assert.equal(providerId, 'fireworks')
+  assert.equal(route.api, 'openai-completions')
+  assert.equal(route.baseURL, 'https://api.fireworks.ai/inference/v1')
+  assert.equal(route.apiKeyEnv, 'FIREWORKS_API_KEY')
+  assert.equal(route.reasoning, 'high')
+  const deepseek = route.models.find((model) => model.id.endsWith('deepseek-v4p1-flash-1214'))
+  assert.deepEqual(deepseek.reasoningEfforts, { off: null, low: 'low', medium: 'medium', high: 'high' })
+  assert.deepEqual(deepseek.input, ['text', 'image'])
+  const plain = route.models.find((model) => model.id.endsWith('plain-model'))
+  assert.equal(plain.reasoningEfforts, undefined)
+
+  const off = buildProviderRoute(models, { apiKeyRef: 'FIREWORKS_API_KEY', enableReasoning: false }).route
+  assert.equal(off.reasoning, undefined)
+  assert.equal(off.models.every((model) => model.reasoningEfforts === undefined), true)
+})
+
+test('buildProviderRoute rejects empty models and missing key reference', () => {
+  assert.throws(() => buildProviderRoute([], { apiKeyRef: 'X' }), /At least one/)
+  assert.throws(() => buildProviderRoute([{ id: 'x', name: 'x' }], { apiKeyRef: '' }), /credential reference/)
+})
+
+test('mergeProviderRoute preserves existing routes and fields', () => {
+  const existing = {
+    providers: {
+      'fireworks-my': { apiKeyEnv: 'FIREWORKS_MY_API_KEY', api: 'openai-completions', models: [{ id: 'old' }] },
+      other: { displayName: 'Other' },
+    },
+    retryPolicy: { mode: 'normal' },
+  }
+  const merged = mergeProviderRoute(existing, 'fireworks', { displayName: 'Fireworks', models: [] })
+  assert.equal(merged.providers['fireworks-my'].models[0].id, 'old')
+  assert.equal(merged.providers.other.displayName, 'Other')
+  assert.equal(merged.providers.fireworks.displayName, 'Fireworks')
+  assert.deepEqual(merged.retryPolicy, { mode: 'normal' })
+  assert.equal(existing.providers.fireworks, undefined)
+  assert.equal(hasProviderRoute(merged, 'fireworks'), true)
+  assert.equal(hasProviderRoute(merged, 'missing'), false)
+})
+
+test('mergeProviderRoute rejects malformed existing config', () => {
+  assert.throws(() => mergeProviderRoute([], 'fireworks', {}), /not a mapping/)
+  assert.throws(() => mergeProviderRoute({ providers: [] }, 'fireworks', {}), /providers configuration/)
+})
+
+test('normalizeModelId and routeSummary are defensive', () => {
+  assert.equal(normalizeModelId('  accounts/fireworks/models/a  '), 'accounts/fireworks/models/a')
+  assert.equal(normalizeModelId(''), null)
+  assert.equal(normalizeModelId('a\nb'), null)
+  assert.equal(normalizeModelId(42), null)
+  assert.equal(routeSummary({ providers: { fireworks: { displayName: 'Fireworks', apiKeyEnv: 'KEY', models: [{ id: 'a' }, { id: 'b' }], baseURL: 'x' } } }).modelCount, 2)
+  assert.equal(routeSummary({}, 'fireworks'), null)
+})
